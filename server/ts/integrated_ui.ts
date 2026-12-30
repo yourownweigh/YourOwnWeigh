@@ -31,7 +31,13 @@ export function firmwareWorkspace(
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
-  return `<div id="firmware-workspace" data-csrf="${e(csrf)}" data-local-roster-models="${Object.keys(SCALE_MODELS).filter((model) => SCALE_MODELS[model].localRoster).join(",")}"><section class="bridge-heading"><h1>${T("nav.firmware")}</h1><div id="bridge-connection" class="bridge-status is-offline"><span class="status-dot" aria-hidden="true"></span><span id="bridge-status-text" role="status">${T("bridge.notConnected")}</span><button type="button" id="revoke-bridge" class="text-button" title="${T("bridge.disconnectHint")}" hidden>${T("bridge.disconnect")}</button></div></section>
+  return `<div id="firmware-workspace" data-csrf="${e(csrf)}" data-local-roster-models="${Object.keys(
+    SCALE_MODELS,
+  )
+    .filter((model) => SCALE_MODELS[model].localRoster)
+    .join(
+      ",",
+    )}"><section class="bridge-heading"><h1>${T("nav.firmware")}</h1><div id="bridge-connection" class="bridge-status is-offline"><span class="status-dot" aria-hidden="true"></span><span id="bridge-status-text" role="status">${T("bridge.notConnected")}</span><button type="button" id="revoke-bridge" class="text-button" title="${T("bridge.disconnectHint")}" hidden>${T("bridge.disconnect")}</button></div></section>
     <section id="bridge-offline"><h2>${T("bridge.connectTitle")}</h2>
       <p>${T("bridge.connectIntro")}</p>
       <ol><li>${T("bridge.stepInstall").replace("{uv}", '<a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>')}</li>
@@ -58,7 +64,11 @@ export function firmwareWorkspace(
       </section>
       <div class="firmware-grid">
         <section id="firmware-panel"><h2>${T("bridge.firmware")}</h2>
-          <div class="form-block"><label>${T("bridge.targetModel")}<select id="scale-model">${Object.entries(SCALE_MODELS).map(([v, m]) => `<option value="${v}">${m.label}</option>`).join("")}</select></label>
+          <div class="form-block"><label>${T("bridge.targetModel")}<select id="scale-model">${Object.entries(
+            SCALE_MODELS,
+          )
+            .map(([v, m]) => `<option value="${v}">${m.label}</option>`)
+            .join("")}</select></label>
           <p class="hint">${T("bridge.firmwareIntro")}</p>
           <div class="action-row"><button id="generate-firmware" type="button">${T("bridge.generateWbs06")}</button><label class="text-button file-link">${T("bridge.selectManually")}<input id="manual-firmware" type="file" accept=".bin" hidden></label></div></div>
           <div id="firmware-info" class="firmware-artifact" hidden></div>
@@ -113,20 +123,22 @@ function batteryRow(s: Row, language: Language): string {
   if (level === null)
     return `<tr><th>${T("battery.label")}</th><td>${T("battery.notReported")}</td></tr>`;
   const low = level <= LOW_BATTERY;
-  return `<tr class="battery-row"><th>${T("battery.label")}</th><td>${level} %${low ? ` <span class="badge warn">${e(batteryAction(s.model, language))}</span>` : ""}<span class="hint">${e(t("battery.reported", { time: timeLabel(s.last_session_at, language) }))}</span></td></tr>`;
+  return `<tr class="battery-row"><th>${T("battery.label")}</th><td>${level} %${low ? ` <span class="badge warn">${e(batteryAction(s.model, language))}</span>` : ""}<span class="hint">${e(t("battery.reported", { time: "{time}" })).replace("{time}", timeLabel(s.last_session_at, language))}</span></td></tr>`;
 }
 function firmwareRow(s: Row, language: Language): string {
   const t = translator(language);
   const known = s.firmware_version != null && s.firmware_confirmed_at != null;
   const hint = known
-    ? t(s.firmware_source === "wifi" ? "scales.firmwareSeenWifi" : "scales.firmwareSeenBle", {
-        time: new Date(s.firmware_confirmed_at * 1000)
-          .toISOString()
-          .replace("T", " ")
-          .replace(".000Z", " UTC"),
-      })
+    ? t(
+        s.firmware_source === "wifi"
+          ? "scales.firmwareSeenWifi"
+          : "scales.firmwareSeenBle",
+        {
+          time: "{time}",
+        },
+      )
     : t("scales.firmwareUnknown");
-  return `<tr><th>${e(t("bridge.firmware"))} <span class="info-tip" tabindex="0" aria-label="${e(t("scales.firmwareConfirmation"))}" aria-describedby="firmware-time-${e(s.id)}"><span aria-hidden="true">ⓘ</span><span role="tooltip" id="firmware-time-${e(s.id)}">${e(hint)}</span></span></th><td>${known ? `v${e(s.firmware_version)}` : e(t("scales.notYetConfirmed"))}</td></tr>`;
+  return `<tr><th>${e(t("bridge.firmware"))} <span class="info-tip" tabindex="0" aria-label="${e(t("scales.firmwareConfirmation"))}" aria-describedby="firmware-time-${e(s.id)}"><span aria-hidden="true">ⓘ</span><span role="tooltip" id="firmware-time-${e(s.id)}">${e(hint).replace("{time}", known ? timeLabel(s.firmware_confirmed_at, language) : "")}</span></span></th><td>${known ? `v${e(s.firmware_version)}` : e(t("scales.notYetConfirmed"))}</td></tr>`;
 }
 export function scalesWorkspace(
   scales: Row[],
@@ -186,6 +198,7 @@ export function settingsWorkspace(
   language: Language = "en",
   webhook = "",
   webhookLast: WebhookResult | null = null,
+  displayTimeZone = "auto",
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
@@ -212,11 +225,11 @@ export function settingsWorkspace(
             ? "settings.webhookDelivered"
             : "settings.webhookFailed",
           {
-            time: timeLabel(webhookLast.at, language),
+            time: "{time}",
             result: failure(webhookLast),
           },
         ),
-      );
+      ).replace("{time}", timeLabel(webhookLast.at, language));
   return `<div class="firmware-grid"><section><h2>${e(t("settings.display"))}</h2><form action="/preferences" method="post">${hidden(csrf)}<label>${e(t("settings.units"))}<select name="weight_unit">${options(
     [
       ["kg", t("settings.units.kg")],
@@ -230,7 +243,7 @@ export function settingsWorkspace(
       ...LANGUAGES.map((l): [string, string] => [l, LANGUAGE_NAMES[l]]),
     ],
     languagePreference,
-  )}</select></label><button>${e(t("settings.saveDisplay"))}</button></form></section>
+  )}</select></label><label>${T("common.timeZone")}<select name="display_time_zone" data-timezone-select data-allow-browser data-browser-label="${T("settings.browserTimeZone")}" data-selected-zone="${e(displayTimeZone)}"><option value="auto"${displayTimeZone === "auto" ? " selected" : ""}>${T("settings.browserTimeZone")}</option>${displayTimeZone !== "auto" ? `<option value="${e(displayTimeZone)}" selected>${e(displayTimeZone)}</option>` : ""}</select></label><button>${e(t("settings.saveDisplay"))}</button></form></section>
     <section class="backup-panel"><h2>${T("settings.backup")}</h2><p>${T("settings.backupIntro")}</p><div class="action-row"><a class="button secondary" href="/api/backup/export">${T("settings.export")}</a><button type="button" class="secondary" data-open-dialog="backup-import-dialog">${T("settings.import")}</button></div><p class="hint">${T("settings.exportHint")}</p></section></div>
     <dialog id="backup-import-dialog"><button class="dialog-close" data-close-dialog type="button" aria-label="${T("common.close")}">×</button><h2>${T("settings.import")}</h2><p>${T("settings.importIntro")}</p><form id="backup-import" action="/api/backup/import" method="post" enctype="multipart/form-data">${hidden(csrf)}<label>${T("settings.backupFile")}<input type="file" name="backup" accept=".json" required></label><p class="hint">${T("settings.importHint")}</p><div class="dialog-actions"><button>${T("settings.reviewImport")}</button><button type="button" class="secondary" data-close-dialog>${T("common.cancel")}</button></div></form></dialog>
     <div class="firmware-grid">

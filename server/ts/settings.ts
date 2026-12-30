@@ -17,3 +17,15 @@ export const saveSetting = (db: D1Database, key: string, value: string) =>
       "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     )
     .bind(key, value);
+
+/** Console time zone: auto uses each browser's time zone. */
+export function validDisplayTimeZone(value: string): boolean {
+  if (value === "auto") return true;
+  if (!value || value.length > 100 || /^[./]/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}

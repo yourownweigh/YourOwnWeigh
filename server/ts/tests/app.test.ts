@@ -367,7 +367,7 @@ test("one TypeScript app serves dashboard, readings API and scale sync with SQLi
     for (const path of ["/readings", "/users/1/readings"]) {
       const page = await (await request(path)).text();
       assert.match(page, /<span class="badge">Acknowledged<\/span>/);
-      assert.match(page, /<time class="hint" datetime="\d{4}-\d\d-\d\dT/);
+      assert.match(page, /<span class="hint"><span data-display-time="\d{4}-\d\d-\d\dT/);
       // A single scale: its name tells nothing apart, so the column is left out.
       assert.doesNotMatch(page, /<th>Scale<\/th>/);
     }
