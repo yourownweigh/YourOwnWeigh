@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and the people driving them) working on YOW. Read `README.md` for what YOW does and `CONTRIBUTING.md` for model support, translations and the AI usage policy. This file only covers what is easy to get wrong.
+Guidance for AI coding agents (and the people driving them) working on YOW. Read `README.md` and `docs/wiki/` for what YOW does and `CONTRIBUTING.md` for model support, translations and the AI usage policy. This file only covers what is easy to get wrong.
 
 ## Hard rule: no Withings code
 
@@ -35,7 +35,7 @@ New data or functions that external clients could use (Home Assistant, apps) go 
 
 ## Docs come with the change
 
-A PR that changes setup, behaviour or what users see also updates the docs that describe it, in the same PR: `README.md`, the READMEs next to the code (`server/`, `docker/`, `connectors/`, `bridge/` …), `docs/` and `contracts/`. Search the repository for the old wording (page names, labels, setup steps) so no stale mention stays behind.
+A PR that changes setup, behaviour or what users see also updates the docs that describe it, in the same PR: `README.md`, the READMEs next to the code (`server/`, `docker/`, `connectors/`, `bridge/` …), `docs/` (including the user guide in `docs/wiki/`, which is published to the GitHub wiki) and `contracts/`. Search the repository for the old wording (page names, labels, setup steps) so no stale mention stays behind.
 
 ## Don't drop fields the scale expects
 

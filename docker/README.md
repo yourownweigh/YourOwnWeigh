@@ -1,8 +1,8 @@
 # YourOwnWeigh in Docker
 
 Run the server 24/7 on any Docker host behind your own reverse proxy. For the
-components, flashing and scale setup see the [main README](../README.md); this
-page covers only the container.
+components, flashing and scale setup see the
+[wiki](https://github.com/yourownweigh/YourOwnWeigh/wiki); this page covers only the container.
 
 ## How it is wired
 

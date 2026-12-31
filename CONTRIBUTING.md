@@ -11,6 +11,10 @@ For anything beyond small fixes, please start a discussion under [Ideas](https:/
 
 If your change affects setup, behaviour or what users see, update the docs that describe it in the same PR (README files, `docs/`, `contracts/`).
 
+The [wiki](https://github.com/yourownweigh/YourOwnWeigh/wiki) is a copy of [`docs/wiki/`](docs/wiki). Change the pages there, a merge to `main` publishes them. Edits made in the wiki itself are overwritten.
+
+New to the code? Start with the [architecture](docs/architecture.md). The [server guide](server/README.md) covers development and the Sync API.
+
 ## Known Firmware Versions
 
 These models are mapped:

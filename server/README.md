@@ -31,7 +31,7 @@ Enable the scale-only listener with `YOW_SCALE_PORT=8081` and retain its loopbac
 
 Caddy's [`tls internal`](https://caddyserver.com/docs/caddyfile/directives/tls) supplies the scale-facing certificate, with automatic trust-store installation disabled. The patched WBS06 does not authenticate that certificate. This does not make it trusted for iPhone or browser access. The local recipe deliberately uses loopback for administration; use a properly trusted HTTPS application endpoint for remote clients.
 
-For dashboard-only development, `npm run server:start` needs no certificate or proxy. Use the main [README](../README.md) for enrollment, firmware and Wi-Fi setup.
+For dashboard-only development, `npm run server:start` needs no certificate or proxy. See the [wiki](https://github.com/yourownweigh/YourOwnWeigh/wiki/Set-Up-Your-Scale) for enrollment, firmware and Wi-Fi setup.
 
 ## Environment
 
