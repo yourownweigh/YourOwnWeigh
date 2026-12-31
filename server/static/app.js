@@ -107,10 +107,40 @@ document
   .forEach((dialog) => dialog.showModal());
 
 const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const displayTimeZone = document.body.dataset.displayTimeZone;
+const timeOptions = { dateStyle: "medium", timeStyle: "short" };
+if (displayTimeZone && displayTimeZone !== "auto")
+  timeOptions.timeZone = displayTimeZone;
+let displayTimeFormatter;
+try {
+  displayTimeFormatter = new Intl.DateTimeFormat(
+    document.documentElement.dataset.displayLocale || document.documentElement.lang,
+    timeOptions,
+  );
+} catch {
+  displayTimeFormatter = new Intl.DateTimeFormat(
+    document.documentElement.dataset.displayLocale || document.documentElement.lang,
+    { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" },
+  );
+}
+document.querySelectorAll("[data-display-time]").forEach((element) => {
+  const date = new Date(element.dataset.displayTime);
+  if (Number.isFinite(date.valueOf()))
+    element.textContent = displayTimeFormatter.format(date);
+});
+document.querySelectorAll("[data-display-time-title]").forEach((element) => {
+  const seconds = Number(element.dataset.displayTimeTitle);
+  if (seconds > 0)
+    element.title = element.dataset.timeTitle.replace(
+      "{time}",
+      displayTimeFormatter.format(new Date(seconds * 1000)),
+    );
+});
 // A user's own zone is offered first as a duplicate. The disabled divider keeps
 // the complete alphabetical IANA list easy to scan, including a saved old alias.
 document.querySelectorAll("select[data-timezone-select]").forEach((select) => {
   const saved = select.dataset.selectedZone;
+  const browserOption = select.hasAttribute("data-allow-browser");
   const current = browserTimeZone || "UTC";
   const zones =
     typeof Intl.supportedValuesOf === "function"
@@ -125,17 +155,24 @@ document.querySelectorAll("select[data-timezone-select]").forEach((select) => {
           "Australia/Sydney",
         ];
   const all = [
-    ...new Set(["UTC", current, ...(saved ? [saved] : []), ...zones]),
+    ...new Set([
+      "UTC",
+      current,
+      ...(saved && saved !== "auto" ? [saved] : []),
+      ...zones,
+    ]),
   ].sort();
   select.replaceChildren(
-    new Option(`${current.replaceAll("_", " ")} (Your Time Zone)`, current),
+    browserOption
+      ? new Option(select.dataset.browserLabel, "auto")
+      : new Option(`${current.replaceAll("_", " ")} (Your Time Zone)`, current),
   );
   const divider = new Option("──────────", "");
   divider.disabled = true;
   select.add(divider);
   for (const zone of all)
     select.add(new Option(zone.replaceAll("_", " "), zone));
-  select.value = saved || current;
+  select.value = saved || (browserOption ? "auto" : current);
 });
 if (browserTimeZone) {
   document.querySelectorAll("input[data-browser-timezone]").forEach((input) => {

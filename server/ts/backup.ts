@@ -1,3 +1,4 @@
+import { validDisplayTimeZone } from "./settings.ts";
 /** Portable household backups, with bounded staging and one atomic commit.
  * Table and column identifiers below are code constants, never file input.
  * Merge adds missing data; Replace is explicit. Authentication sessions and
@@ -67,6 +68,7 @@ const access = new Set([
 const preferences = new Set([
   "display_weight_unit",
   "display_language",
+  "display_time_zone",
   "next_local_user_id",
 ]);
 const now = () => Math.floor(Date.now() / 1000);
@@ -161,8 +163,13 @@ function validAccounts(value: string): void {
       !["admin", "user"].includes(a.role) ||
       ![0, 1].includes(a.disabled) ||
       !(a.see_all === undefined || [0, 1].includes(a.see_all)) ||
-      !(a.oidc_username == null || (typeof a.oidc_username === "string" && a.oidc_username.length <= 254)) ||
-      !(a.sync_token_hash == null || /^[a-f0-9]{64}$/.test(a.sync_token_hash)) ||
+      !(
+        a.oidc_username == null ||
+        (typeof a.oidc_username === "string" && a.oidc_username.length <= 254)
+      ) ||
+      !(
+        a.sync_token_hash == null || /^[a-f0-9]{64}$/.test(a.sync_token_hash)
+      ) ||
       !(a.password_hash === null || PASSWORD_HASH.test(a.password_hash)) ||
       !["string", "object"].includes(typeof a.oidc_issuer) ||
       !["string", "object"].includes(typeof a.oidc_subject) ||
@@ -411,7 +418,8 @@ function parse(raw: string): Backup {
     if (
       !preferences.has(String(r.key)) ||
       typeof r.value !== "string" ||
-      (r.key === "display_language" && !isLanguagePreference(r.value))
+      (r.key === "display_language" && !isLanguagePreference(r.value)) ||
+      (r.key === "display_time_zone" && !validDisplayTimeZone(r.value))
     )
       throw new Error("Unknown preference");
   const seenAccess = new Set();
@@ -599,7 +607,7 @@ export async function commitBackup(
       statements.push(db.prepare(`DELETE FROM ${table}`));
     statements.push(
       db.prepare(
-        "DELETE FROM settings WHERE key IN ('display_weight_unit','display_language')",
+        "DELETE FROM settings WHERE key IN ('display_weight_unit','display_language','display_time_zone')",
       ),
     );
   }

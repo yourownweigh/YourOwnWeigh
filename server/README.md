@@ -159,3 +159,5 @@ Migration `0009_recognition_weight.sql` tracks the reference measurement time;
 existing assigned readings are picked up when the scale next requests its roster.
 
 See [Cloudflare deployment](cloudflare/README.md) and [developer module map](ts/README.md).
+
+Console timestamps use the browser’s local timezone by default. Administrators can choose a fixed IANA timezone under Admin → Display; this setting applies to all console users and is included in backups. Stored readings and scale timezone settings are unchanged. JavaScript is required for local-time display; otherwise timestamps are shown in UTC.

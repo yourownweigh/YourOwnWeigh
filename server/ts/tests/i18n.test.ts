@@ -1,4 +1,5 @@
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -146,8 +147,27 @@ test("dates and weights follow the display language", () => {
     weightLabel({ weight_value: 1234567, weight_unit: -3 }, "kg"),
     "1234.57 kg",
   );
-  assert.match(timeLabel(1793000000, "de"), /^\d\d\.\d\d\.2026, \d\d:\d\d$/);
+  assert.match(
+    timeLabel(1793000000, "de"),
+    /^<span data-display-time="2026-.*">\d\d\.\d\d\.2026, \d\d:\d\d<\/span>$/,
+  );
   assert.equal(timeLabel(0, "de"), "Unbekannt");
+});
+
+test("console timestamps use the browser or configured time zone across DST", () => {
+  const script = readFileSync(new URL("../../static/app.js", import.meta.url), "utf8");
+  const code = script.slice(script.indexOf("const browserTimeZone ="), script.indexOf("// A user's own zone"));
+  for (const zone of ["auto", "America/New_York"]) {
+    const times = ["2026-01-15T12:00:00.000Z", "2026-07-15T12:00:00.000Z"].map((value) => ({ dataset: { displayTime: value }, textContent: "" }));
+    const document = {
+      body: { dataset: { displayTimeZone: zone } },
+      documentElement: { lang: "en", dataset: { displayLocale: "en-GB" } },
+      querySelectorAll: (selector: string) => selector === "[data-display-time]" ? times : [],
+    };
+    runInNewContext(code, { document, Intl, Date, Number });
+    const formatter = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", ...(zone === "auto" ? {} : { timeZone: zone }) });
+    for (const time of times) assert.equal(time.textContent, formatter.format(new Date(time.dataset.displayTime)));
+  }
 });
 
 test("battery texts follow the display language", () => {
@@ -164,10 +184,10 @@ test("battery texts follow the display language", () => {
   const pill = scaleBatteries([scale], "de");
   assert.match(pill, /12 %/);
   assert.match(pill, /Bald aufladen/);
-  assert.match(pill, /title="Akkustand gemeldet am \d\d\.\d\d\.2026/);
+  assert.match(pill, /data-time-title="Akkustand gemeldet am \{time\}"/);
   const card = scalesWorkspace([scale], "csrf", [], "de");
   assert.match(card, /<th>Akku<\/th><td>12 %/);
-  assert.match(card, /Gemeldet am \d\d\.\d\d\.2026/);
+  assert.match(card, /Gemeldet am <span data-display-time=/);
   assert.match(
     scalesWorkspace([{ ...scale, battery_level: null }], "csrf", [], "de"),
     /<th>Akku<\/th><td>Noch nicht gemeldet<\/td>/,
@@ -222,17 +242,19 @@ test("dashboard and settings follow the browser or the saved language", async ()
 
     const english = await (await request("/")).text();
     csrf = /name="_csrf" value="([a-f0-9]+)"/.exec(english)![1];
-    assert.match(english, /<html lang="en">/);
+    assert.match(english, /<html lang="en"/);
     assert.match(english, />Readings</);
     assert.match(english, /No users have been added yet\./);
 
     const german = await (await request("/", "de-DE,de;q=0.9")).text();
-    assert.match(german, /<html lang="de">/);
+    assert.match(german, /<html lang="de"/);
     assert.match(german, /<title>Dashboard · YourOwnWeigh<\/title>/);
     assert.match(german, />Messungen</);
     assert.match(german, />Abmelden</);
     assert.match(german, /Es wurden noch keine Personen angelegt\./);
 
+    const englishSettings = await (await request("/admin", "en")).text();
+    assert.match(englishSettings, /name="display_time_zone"[^>]*><option value="auto" selected>User&#39;s Browser Timezone<\/option>/);
     const settings = await (await request("/admin", "de")).text();
     assert.match(settings, /<h2>Anzeige<\/h2>/);
     assert.match(
@@ -244,6 +266,7 @@ test("dashboard and settings follow the browser or the saved language", async ()
     const saved = await request("/preferences", "en", "POST", {
       weight_unit: "kg",
       language: "de",
+      display_time_zone: "America/New_York",
     });
     assert.equal(saved.status, 303);
     const savedAt = new URL(
@@ -254,13 +277,13 @@ test("dashboard and settings follow the browser or the saved language", async ()
       await (await request(savedAt.pathname + savedAt.search, "en")).text(),
       /<p class="flash" role="status">Anzeigeeinstellungen gespeichert<\/p>/,
     );
-    assert.match(await (await request("/", "en")).text(), /<html lang="de">/);
+    assert.match(await (await request("/", "en")).text(), /<html lang="de"/);
 
     const keepsLanguage = await request("/preferences", "en", "POST", {
       weight_unit: "lb",
     });
     assert.equal(keepsLanguage.status, 303);
-    assert.match(await (await request("/", "en")).text(), /<html lang="de">/);
+    assert.match(await (await request("/", "en")).text(), /<html lang="de"/);
 
     const invalid = await request("/preferences", "en", "POST", {
       weight_unit: "kg",
@@ -273,9 +296,33 @@ test("dashboard and settings follow the browser or the saved language", async ()
       ).searchParams.get("notice"),
       "Invalid display language",
     );
-    assert.match(await (await request("/", "en")).text(), /<html lang="de">/);
+    assert.match(await (await request("/", "en")).text(), /<html lang="de"/);
 
+    assert.match(
+      await (await request("/", "en")).text(),
+      /data-display-time-zone="America\/New_York"/,
+    );
+    const invalidZone = await request("/preferences", "en", "POST", {
+      weight_unit: "kg",
+      display_time_zone: "Invalid/Zone",
+    });
+    assert.equal(
+      new URL(
+        invalidZone.headers.get("location") ?? "",
+        "https://local.test",
+      ).searchParams.get("notice"),
+      "Invalid IANA time zone",
+    );
+    assert.match(
+      await (await request("/", "en")).text(),
+      /data-display-time-zone="America\/New_York"/,
+    );
     const backup = await exportBackup(env.DB);
+    assert.equal(
+      backup.sections.settings.find((r) => r.key === "display_time_zone")
+        ?.value,
+      "America/New_York",
+    );
     assert.equal(
       backup.sections.settings.find((r) => r.key === "display_language")?.value,
       "de",

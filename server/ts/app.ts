@@ -67,7 +67,7 @@ import {
   screenIds,
 } from "./scale_api.ts";
 import { chosenScreens, type ScreenChoice } from "./screens.ts";
-import { saveSetting, setting } from "./settings.ts";
+import { saveSetting, setting, validDisplayTimeZone } from "./settings.ts";
 import { USER_PROFILE_LIMITS } from "./user_profile_limits.ts";
 import { cmToFeet, feetToCm, kgToPounds, poundsToKg } from "./units.ts";
 import {
@@ -2530,10 +2530,11 @@ export async function handleApp(
     languagePreference,
     request.headers.get("Accept-Language"),
   );
+  const displayTimeZone = (await setting(db, "display_time_zone")) ?? "auto";
   const t = translator(language);
   const page = (title: string, body: string, active = "") =>
     html(
-      layout(title, body, csrf, account, notice, active, language),
+      layout(title, body, csrf, account, notice, active, language, displayTimeZone),
       200,
       cookie,
     );
@@ -2809,6 +2810,7 @@ export async function handleApp(
           language,
           (await setting(db, WEBHOOK_URL_SETTING)) ?? "",
           parseWebhookResult(await setting(db, WEBHOOK_LAST_SETTING)),
+          displayTimeZone,
         ) +
         accountsSection(
           csrf,
@@ -3729,7 +3731,10 @@ async function browserPost(
         ((await setting(db, "display_language")) ?? "auto");
       if (!isLanguagePreference(preference))
         throw new Error("Invalid display language");
+      const zone = formText(form, "display_time_zone") || ((await setting(db, "display_time_zone")) ?? "auto");
+      if (!validDisplayTimeZone(zone)) throw new Error("Invalid IANA time zone");
       await db.batch([
+        saveSetting(db, "display_time_zone", zone),
         saveSetting(db, "display_weight_unit", unit),
         saveSetting(db, "display_language", preference),
       ]);

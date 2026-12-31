@@ -45,12 +45,13 @@ export const timeLabel = (
 ): string => {
   const date = new Date(n(value) * 1000);
   return Number.isFinite(date.valueOf()) && n(value) > 0
-    ? e(
+    ? `<span data-display-time="${date.toISOString()}">${e(
         new Intl.DateTimeFormat(LOCALES[language], {
           dateStyle: "medium",
           timeStyle: "short",
+          timeZone: "UTC",
         }).format(date),
-      )
+      )}</span>`
     : e(translator(language)("time.unknown"));
 };
 /** Battery percentage at or below which a scale is shown as needing attention. */
@@ -93,7 +94,7 @@ export function scaleBatteries(
       const level = batteryOf(s);
       if (level === null) return "";
       const low = level <= LOW_BATTERY;
-      return `<span class="badge scale-battery${low ? " warn" : ""}" title="${e(t("battery.reportedTitle", { time: timeLabel(s.last_session_at, language) }))}">${SCALE_ICON}${named ? `<span>${e(s.label)}</span>` : ""}${batteryIcon(level)}<span>${level} %</span>${low ? `<span>· ${e(batteryAction(s.model, language))}</span>` : ""}</span>`;
+      return `<span class="badge scale-battery${low ? " warn" : ""}" data-time-title="${e(t("battery.reportedTitle", { time: "{time}" }))}" data-display-time-title="${e(s.last_session_at || "")}">${SCALE_ICON}${named ? `<span>${e(s.label)}</span>` : ""}${batteryIcon(level)}<span>${level} %</span>${low ? `<span>· ${e(batteryAction(s.model, language))}</span>` : ""}</span>`;
     })
     .join("");
   return badges ? `<div class="scale-batteries">${badges}</div>` : "";
@@ -194,6 +195,7 @@ export function layout(
   notice = "",
   active = "",
   language: Language = "en",
+  displayTimeZone = "auto",
 ): string {
   const t = translator(language);
   const loggedIn = account !== null;
@@ -215,9 +217,9 @@ export function layout(
       : []),
     ["/account", t("nav.account")],
   ];
-  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${language}" data-display-locale="${e(LOCALES[language])}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>${e(title)} · YourOwnWeigh</title><link rel="icon" href="/favicon.png" type="image/png">
-    <meta name="csrf-token" content="${e(csrf)}"><link rel="stylesheet" href="/app.css?v=${WEB_APP_VERSION}"><script src="/app.js?v=${WEB_APP_VERSION}" defer></script></head><body>
+    <meta name="csrf-token" content="${e(csrf)}"><link rel="stylesheet" href="/app.css?v=${WEB_APP_VERSION}"><script src="/app.js?v=${WEB_APP_VERSION}" defer></script></head><body data-display-time-zone="${e(displayTimeZone)}">
     <nav><a class="brand" href="/" aria-label="YourOwnWeigh"><img src="/favicon.png" width="36" height="36" alt=""><strong>YOW</strong></a>${
       loggedIn
         ? links
@@ -275,7 +277,7 @@ function healthSyncStatus(row: Row, language: Language = "en"): string {
       const label = e(t(`metric.${key}` as MessageKey));
       const acknowledgedAt = Number(receipts[key]);
       return Number.isFinite(acknowledgedAt) && acknowledgedAt > 0
-        ? `<div>${label}: <span class="badge">${e(t("health.acknowledged"))}</span><time class="hint" datetime="${new Date(acknowledgedAt * 1000).toISOString()}">${timeLabel(acknowledgedAt, language)}</time></div>`
+        ? `<div>${label}: <span class="badge">${e(t("health.acknowledged"))}</span><span class="hint">${timeLabel(acknowledgedAt, language)}</span></div>`
         : `<div>${label}: <span class="muted">${e(t("health.notAcknowledged"))}</span></div>`;
     })
     .join("");
@@ -644,11 +646,15 @@ export function accountPage(
     <div class="firmware-grid"><section><h2>${T("account.changeUsername")}</h2><form action="/account" method="post">${hidden(csrf)}<input type="hidden" name="purpose" value="username">
       <label>${T("auth.username")}<input name="username" value="${e(account.username)}" maxlength="64" required autocomplete="username"></label>
       <button>${T("account.changeUsername")}</button></form></section>
-    ${hasPassword ? `<section><h2>${T("account.changePassword")}</h2><form action="/account" method="post">${hidden(csrf)}
+    ${
+      hasPassword
+        ? `<section><h2>${T("account.changePassword")}</h2><form action="/account" method="post">${hidden(csrf)}
       <label>${T("account.currentPassword")}<input name="current" type="password" required autocomplete="current-password"></label>
       <label>${T("account.newPassword")}<input name="new" type="password" minlength="8" required autocomplete="new-password"></label>
       <label>${T("account.confirmPassword")}<input name="confirm" type="password" minlength="8" required autocomplete="new-password"></label>
-      <button>${T("account.changePassword")}</button></form></section>` : ""}
+      <button>${T("account.changePassword")}</button></form></section>`
+        : ""
+    }
     <section><h2>${T("account.syncToken")}</h2><p>${T("account.syncTokenIntro")}</p>
       <form action="/account" method="post">${hidden(csrf)}<input type="hidden" name="purpose" value="sync_token"><button>${T(hasSyncToken ? "account.syncTokenRenew" : "account.syncTokenCreate")}</button></form>${
         hasSyncToken
