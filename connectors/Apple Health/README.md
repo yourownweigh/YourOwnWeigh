@@ -7,7 +7,13 @@ Import one selected user's weight, BMI, body fat % and lean body mass readings i
 **You can install and configure the Shortcut on your Mac**, then let Shortcuts' iCloud sync copy it to your iPhone. Enable iCloud Sync for Shortcuts on both devices using the same Apple Account. Alternatively, open the file directly on the iPhone.
 
 1. Open [YourOwnWeigh Sync.shortcut](YourOwnWeigh%20Sync.shortcut) and add it to Shortcuts.
-2. Edit the first three Text actions: the full server URL **including `https://`** (no trailing slash), the **Sync API password** from Admin, and a numeric user ID or unique three-letter display name. By default this is an administrator's password; use the separate Sync password if you set one. Never use the device secret.
+2. Answer the four questions Shortcuts asks while adding it (to change a value later, edit the first four Text actions):
+   - the full server URL **including `https://`** (no trailing slash)
+   - your YourOwnWeigh username
+   - a **Sync API token**, which you create under Account; your account's password also works if you sign in with one
+   - a numeric user ID or unique three-letter display name
+
+   Your account must be able to see that person: administrators see everyone unless they narrowed their own view, everyone else sees the people linked to them. The household login also works: the username `reader` with the Sync API password from Admin (an administrator's password unless a separate one is set). It can read every person. Never use the device secret.
 3. Run it **on the iPhone** and grant permission to reach the server and write Weight, Body Mass Index, Body Fat Percentage and Lean Body Mass samples to Health. Each Health action should show its type, a value variable and a **Date** variable. The Mac is useful for editing and syncing the Shortcut, not for running the Health import.
 4. Check a reading's value and date in Health. Tap the Shortcut whenever you want to sync manually.
 
@@ -27,7 +33,7 @@ Readings imported from a Withings data export count as acknowledged for all four
 
 If a network failure occurs after Health saves a sample but before acknowledgment, retrying may duplicate it. If you see a duplicate, delete it in Health; acknowledged readings cannot be sent again from the web app yet. There is no cross-service atomic transaction or automatic Health deduplication.
 
-If the Shortcut reports a response error, check the full HTTPS URL, API password and user identifier. A hostname without `https://`, a login page, a proxy challenge or a non-JSON error cannot be imported. Do not acknowledge a reading by hand to hide an import failure.
+If the Shortcut reports a response error, check the full HTTPS URL, username, password or token, and user identifier. A hostname without `https://`, a login page, a proxy challenge or a non-JSON error cannot be imported. Do not acknowledge a reading by hand to hide an import failure.
 
 ## Icon And Rebuilding
 

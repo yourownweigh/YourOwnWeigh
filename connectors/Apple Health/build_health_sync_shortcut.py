@@ -104,22 +104,37 @@ def metric_block(actions: list[dict], reading: str, key: str, sample_type: str, 
 def main() -> None:
     actions: list[dict] = []
     actions.append(action("comment", WFCommentActionText=(
-        "Before the first run, edit the three Text actions below. Include https:// in the server URL. "
+        "Shortcuts asks for these four values when you add this Shortcut. To change them later, edit the "
+        "Text actions below. Include https:// in the server URL. "
         "The password stays in this Shortcut and syncs through your Apple Account. "
         "Install a separate copy for each person's own Apple Health account. "
         "Readings received since 2026-01-01 are eligible for import. Weight, BMI, body fat % and lean body mass are written when the reading has them.")))
     actions.append(action("comment", WFCommentActionText=(
         "On each run, up to 100 readings are logged oldest first. The server marks each value imported "
         "only after the Health action finishes. If the request fails, check the server URL, "
-        "Readings API password, and numeric user ID or three-letter display name.")))
+        "username, password, and numeric user ID or three-letter display name.")))
 
     host_action, host = text_action("https://your-server.example", "Server URL")
+    username_action, username = text_action("reader", "Username")
     password_action, password = text_action("ENTER_API_PASSWORD", "API Password")
     user_action, user = text_action("ENTER_USER_ID_OR_SHORT_NAME", "User ID or Short Name")
-    actions.extend([host_action, password_action, user_action])
+    questions = [
+        # (action, question, default answer)
+        (host_action, "Server URL, including https:// and without a slash at the end", "https://"),
+        (username_action, "Username of your YourOwnWeigh account "
+                          "(or reader with the household's Sync API password)", ""),
+        (password_action, "Sync API token from your Account page, or the password for that username", ""),
+        (user_action, "User ID or three-letter name of the person to sync", ""),
+    ]
+    import_questions = []
+    for text, question, default in questions:
+        import_questions.append({"ActionIndex": len(actions), "Category": "Parameter",
+                                 "ParameterKey": "WFTextActionText", "Text": question,
+                                 "DefaultValue": default})
+        actions.append(text)
 
-    credentials_action, credentials = text_action(token_string(["reader:", output(password, "API Password")]),
-                                                  "Basic Credentials")
+    credentials_action, credentials = text_action(token_string([
+        output(username, "Username"), ":", output(password, "API Password")]), "Basic Credentials")
     actions.append(credentials_action)
     encoded = uid()
     actions.append(action("base64encode", UUID=encoded, CustomOutputName="Encoded Credentials",
@@ -154,7 +169,7 @@ def main() -> None:
                           WFAlertActionTitle=token_string(["YourOwnWeigh Sync Failed"]),
                           WFAlertActionMessage=token_string([
                               "The server did not return a reading. Check the full https:// URL, "
-                              "Readings API password, and user ID or three-letter display name."]),
+                              "username, password, and user ID or three-letter display name."]),
                           WFAlertActionCancelButtonShown=False))
     actions.append(action("exit"))
     actions.append(action("conditional", GroupingIdentifier=response_group, WFControlFlowMode=2))
@@ -206,6 +221,7 @@ def main() -> None:
     workflow = {
         "WFWorkflowName": "YourOwnWeigh Sync",
         "WFWorkflowActions": actions,
+        "WFWorkflowImportQuestions": import_questions,
         "WFWorkflowClientVersion": "2700.0.4",
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",

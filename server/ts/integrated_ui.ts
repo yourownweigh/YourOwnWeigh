@@ -174,7 +174,7 @@ export function syncPage(
   const H = (key: MessageKey) => t(key);
   return `<section class="page-heading"><h1>${T("nav.sync")}</h1></section>
     <div class="firmware-grid"><section><h2>${T("sync.appleHealth")}</h2><p>${T("sync.shortcutIntro")}</p>
-    <a class="button" href="/YourOwnWeigh-Sync.shortcut" download="YourOwnWeigh Sync.shortcut">${T("sync.download")}</a><dl><dt>${T("sync.serverUrl")}</dt><dd><code>${e(origin)}</code></dd><dt>${T("sync.userId")}</dt><dd>${users.map((u) => `${e(u.name)}: <code>${e(u.id)}</code> / <code>${e(u.short_name)}</code>`).join("<br>") || T(isAdmin ? "sync.addUserFirst" : "account.noPeople")}</dd><dt>${T("sync.password")}</dt><dd>${T(isAdmin ? "sync.passwordHint" : "sync.passwordHintUser")}</dd></dl>
+    <a class="button" href="/YourOwnWeigh-Sync.shortcut" download="YourOwnWeigh Sync.shortcut">${T("sync.download")}</a><dl><dt>${T("sync.serverUrl")}</dt><dd><code>${e(origin)}</code></dd><dt>${T("sync.username")}</dt><dd><code>${e(username)}</code></dd><dt>${T("sync.password")}</dt><dd>${T(isAdmin ? "sync.passwordHint" : "sync.passwordHintUser")}</dd><dt>${T("sync.userId")}</dt><dd>${users.map((u) => `${e(u.name)}: <code>${e(u.id)}</code> / <code>${e(u.short_name)}</code>`).join("<br>") || T(isAdmin ? "sync.addUserFirst" : "account.noPeople")}</dd></dl>
     <p class="hint">${T("sync.automationHint")}</p></section>
     <section><h2>${T("sync.http")}</h2><p>${T("sync.httpIntro")}</p><pre>curl --user ${e(shellWord(username))} \\\n  '${e(origin)}/api/users/USER/readings?since=2026-01-01'</pre><p class="hint">${T(isAdmin ? "sync.curlHint" : "sync.curlHintUser")}</p><p>${H("sync.readingsHint")}</p><p>${H("sync.healthSyncHint")}</p></section></div>`;
 }

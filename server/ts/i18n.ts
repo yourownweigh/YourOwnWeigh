@@ -415,25 +415,26 @@ const en = {
   "scales.deviceExport": "Device Export",
   "sync.appleHealth": "Apple Health",
   "sync.shortcutIntro":
-    "Download the static signed Shortcut, then set its first three Text actions. You can install and configure it on your Mac; iCloud syncs it to Shortcuts on your iPhone. Run it on the iPhone to grant Health access.",
+    "Download the signed Shortcut and add it. It asks for the four values below. You can install and configure it on your Mac; iCloud syncs it to Shortcuts on your iPhone. Run it on the iPhone to grant Health access.",
   "sync.download": "Download YourOwnWeigh Sync",
   "sync.serverUrl": "Server URL",
   "sync.userId": "User ID Or Three-Letter Name",
   "sync.addUserFirst": "Add a user first.",
+  "sync.username": "Username",
   "sync.password": "Password",
   "sync.passwordHint":
-    "Your Sync API password (the admin password unless you set a separate one).",
+    "A Sync API token, which you create under Account. Your password also works if you sign in with one, and so does the username reader with the Sync API password.",
   "sync.passwordHintUser":
-    "The Shortcut needs a separate Sync API password, which can read every user. An administrator sets it on the Admin page.",
+    "A Sync API token, which you create under Account. Your password also works if you sign in with one.",
   "sync.automationHint":
     "For a daily sync, create a Personal Automation in iPhone Shortcuts: Time Of Day → 09:00 → Daily → Run Immediately → Run Shortcut → YourOwnWeigh Sync. Run the Shortcut manually any time too.",
   "sync.http": "Read Over HTTP",
   "sync.httpIntro":
     "Use a numeric user ID or an unambiguous three-letter display name. Requests return JSON and do not mark readings as imported into Apple Health.",
   "sync.curlHint":
-    "curl prompts for the password of your account. The Sync API password works with the username reader instead. Use HTTPS for remote servers. An administrator can read every user; the selected ID controls this request, not access rights.",
+    "curl prompts for a password: use your Sync API token or your account's password. The Sync API password works with the username reader instead. Use HTTPS for remote servers. An administrator can read every user; the selected ID controls this request, not access rights.",
   "sync.curlHintUser":
-    "curl prompts for the password of your account. Use HTTPS for remote servers. Your account can only read the users linked to it.",
+    "curl prompts for a password: use your Sync API token or your account's password. Use HTTPS for remote servers. Your account can only read the users linked to it.",
   "sync.readingsHint":
     "<code>/readings</code> returns all measurement groups, named metrics and raw values. Follow <code>next_cursor</code> using the <code>cursor</code> parameter to paginate. <code>/weights</code> remains available for weight-only clients.",
   "sync.healthSyncHint":
@@ -1340,25 +1341,26 @@ const de: Record<MessageKey, string> = {
   "scales.deviceExport": "Geräte-Export",
   "sync.appleHealth": "Apple Health",
   "sync.shortcutIntro":
-    "Lade den signierten Kurzbefehl herunter und fülle seine ersten drei Text-Aktionen aus. Du kannst ihn auf dem Mac installieren und einrichten; iCloud überträgt ihn in die Kurzbefehle-App auf dem iPhone. Führe ihn auf dem iPhone aus, um den Health-Zugriff zu erlauben.",
+    "Lade den signierten Kurzbefehl herunter und füge ihn hinzu. Er fragt nach den vier Werten unten. Du kannst ihn auf dem Mac installieren und einrichten; iCloud überträgt ihn in die Kurzbefehle-App auf dem iPhone. Führe ihn auf dem iPhone aus, um den Health-Zugriff zu erlauben.",
   "sync.download": "YourOwnWeigh Sync herunterladen",
   "sync.serverUrl": "Server-URL",
   "sync.userId": "Personen-ID oder Kürzel aus drei Buchstaben",
   "sync.addUserFirst": "Lege zuerst eine Person an.",
+  "sync.username": "Benutzername",
   "sync.password": "Passwort",
   "sync.passwordHint":
-    "Dein Sync-API-Passwort (das Admin-Passwort, sofern du kein eigenes festgelegt hast).",
+    "Ein Sync-API-Token, das du unter Konto erzeugst. Dein Passwort geht auch, wenn du dich damit anmeldest, ebenso der Benutzername reader mit dem Sync-API-Passwort.",
   "sync.passwordHintUser":
-    "Der Kurzbefehl braucht ein eigenes Sync-API-Passwort, mit dem sich alle Personen lesen lassen. Ein Administrator legt es auf der Admin-Seite fest.",
+    "Ein Sync-API-Token, das du unter Konto erzeugst. Dein Passwort geht auch, wenn du dich damit anmeldest.",
   "sync.automationHint":
     "Für einen täglichen Sync legst du in der Kurzbefehle-App eine persönliche Automation an: Tageszeit → 09:00 → Täglich → Sofort ausführen → Kurzbefehl ausführen → YourOwnWeigh Sync. Du kannst den Kurzbefehl auch jederzeit von Hand starten.",
   "sync.http": "Per HTTP abrufen",
   "sync.httpIntro":
     "Verwende eine numerische Personen-ID oder ein eindeutiges Kürzel aus drei Buchstaben. Anfragen liefern JSON und markieren Messungen nicht als in Apple Health importiert.",
   "sync.curlHint":
-    "curl fragt nach dem Passwort deines Kontos. Das Sync-API-Passwort gehört zum Benutzernamen reader. Nutze HTTPS für entfernte Server. Ein Administrator kann alle Personen lesen; die gewählte ID bestimmt nur diese Anfrage, nicht die Zugriffsrechte.",
+    "curl fragt nach einem Passwort: Nimm dein Sync-API-Token oder das Passwort deines Kontos. Das Sync-API-Passwort gehört zum Benutzernamen reader. Nutze HTTPS für entfernte Server. Ein Administrator kann alle Personen lesen; die gewählte ID bestimmt nur diese Anfrage, nicht die Zugriffsrechte.",
   "sync.curlHintUser":
-    "curl fragt nach dem Passwort deines Kontos. Nutze HTTPS für entfernte Server. Dein Konto kann nur die Personen lesen, die ihm zugeordnet sind.",
+    "curl fragt nach einem Passwort: Nimm dein Sync-API-Token oder das Passwort deines Kontos. Nutze HTTPS für entfernte Server. Dein Konto kann nur die Personen lesen, die ihm zugeordnet sind.",
   "sync.readingsHint":
     "<code>/readings</code> liefert alle Messgruppen, benannte Messwerte und Rohwerte. Zum Blättern folgst du <code>next_cursor</code> über den Parameter <code>cursor</code>. <code>/weights</code> bleibt für Clients verfügbar, die nur das Gewicht brauchen.",
   "sync.healthSyncHint":

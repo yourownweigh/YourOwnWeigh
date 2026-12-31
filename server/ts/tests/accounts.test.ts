@@ -388,7 +388,9 @@ test("the Sync page names the password that fits the account", async () => {
     const own = await (await jane.call("/sync")).text();
     assert.match(own, /curl --user jane /);
     assert.match(own, /can only read the users linked to it/);
-    assert.match(own, /needs a separate Sync API password/);
+    assert.match(own, /<dt>Username<\/dt><dd><code>jane<\/code><\/dd>/);
+    assert.match(own, /A Sync API token, which you create under Account/);
+    assert.doesNotMatch(own, /username reader/);
     assert.doesNotMatch(own, /admin password/i);
     assert.doesNotMatch(own, /An administrator can read every user/);
     const all = await (await admin.call("/sync")).text();
