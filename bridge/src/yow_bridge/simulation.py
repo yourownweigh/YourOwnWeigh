@@ -33,6 +33,7 @@ _SIM_PROFILE = {
     "WBS05S": dict(firmware=171),
     "WBS06": dict(firmware=127),
     "WBS13": dict(firmware=1311),
+    "WBS12": dict(firmware=1311),
     "WBS03": dict(firmware=102),
     # Starts on stock 2231 so the dry-run shows the real stock->flash->config
     # progression; install() flips it to the YOW owner version.

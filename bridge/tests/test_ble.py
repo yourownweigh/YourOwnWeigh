@@ -39,6 +39,7 @@ class BLETests(unittest.IsolatedAsyncioTestCase):
                     ble.WBS05_SERVICE: "WBS05",
                     ble.WBS04_SERVICE: "WBS04",
                     ble.WBS05S_SERVICE: "WBS05S",
+                    ble.WBS12_SERVICE: "WBS12",
                 }[service_uuid])
                 self.assertEqual(transport.max_write, 182)
                 args = client.start_notify.await_args.args

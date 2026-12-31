@@ -897,6 +897,53 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             frame.value(0x501), struct.pack(">IiIi", 1793000000, 3600, 1800000000, 7200)
         )
 
+    async def test_wbs12_is_identified_but_unsupported_until_firmware_exists(self):
+        transport = MockTransport("WBS06")
+        transport.identity_only = True
+        transport.wpp_profile = "WBS12"
+        frame = probe("WBS06", name="Body Comp", boot=2, firmware=1311, secret="")
+        with patch(__name__ + ".probe", return_value=frame):
+            identity = await transport.session.probe()
+        self.assertEqual(identity["model"], "WBS12")
+        self.assertEqual(identity["name"], "Body Comp")
+        self.assertEqual(identity["firmwareVersion"], 1311)
+        self.assertEqual(identity["bootloaderVersion"], 2)
+        self.assertFalse(identity["supported"])
+        self.assertFalse(identity["secretAvailable"])
+        self.assertNotIn("secret", identity)
+        self.assertEqual(identity["capabilities"], dict(
+            ota=False, serverRead=False, serverWrite=False,
+            serverTransports=[], hostnameMaxBytes=0, wifiWrite=False,
+            wifiRead=False, wifiConnectionResult=False,
+            completeSetup=False, firmwareRead=False, otaDestinationRead=False,
+        ))
+        before = len(transport.sent)
+        with self.assertRaisesRegex(ProtocolError, "unrecognised"):
+            await transport.session.complete_setup()
+        with self.assertRaisesRegex(ProtocolError, "unrecognised"):
+            await transport.session.export("Body Comp")
+        self.assertEqual(len(transport.sent), before)
+
+    async def test_wbs12_service_needs_matching_body_comp_identity(self):
+        # The Withings Sleep mat uses the same UUID pair as the Body Comp.
+        for options in (
+            dict(name="Sleep", boot=6, firmware=6201),
+            dict(name="Unknown", boot=2, firmware=1311),
+            dict(name="Body Comp", boot=6, firmware=1311),
+        ):
+            with self.subTest(**options):
+                transport = MockTransport("WBS06")  # scanner's BLE candidate hint
+                transport.identity_only = True
+                transport.wpp_profile = "WBS12"
+                frame = probe("WBS06", **options)
+                with patch(__name__ + ".probe", return_value=frame):
+                    identity = await transport.session.probe()
+                self.assertNotEqual(identity["model"], "WBS12")
+                self.assertEqual(identity["name"], options["name"])
+                self.assertFalse(identity["supported"])
+                self.assertFalse(any(identity["capabilities"].values()))
+                self.assertEqual(len(transport.sent), 1)  # Probe only; no MTU request.
+
     async def test_unrecognised_model_allows_identity_but_no_mutations(self):
         transport = MockTransport("WBS06")
         original = transport.reply

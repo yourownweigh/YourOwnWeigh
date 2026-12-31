@@ -24,6 +24,7 @@ class ModelSpec:
     hostname_limit: int
     display: str  # human name used by the simulator
     classic_ota: bool = False  # dual-mode model that updates over Classic
+    detection_only: bool = False  # bridge identifies it but does not enable setup
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -87,6 +88,23 @@ MODELS: dict[str, ModelSpec] = {
         known_firmware=(1311, 100, 101, 102, 103),
         hostname_limit=48,
         display="Body Smart",
+    ),
+    "WBS12": ModelSpec(
+        # Body Comp/WBS12 answers on the WPP UUID pair …-494e47530000, shared
+        # with the Sleep mat. There is no reviewed firmware yet, so the probe
+        # reports the identity but leaves the scale unsupported. See issue #39.
+        transport="ble",
+        name=re.compile(r"\ABody Comp\Z"),
+        bootloader=2,
+        hardware=0xFFFFFF,
+        require_modern=False,
+        mtu=20,
+        export_format="YOW-BLE-device-v1",
+        owner_firmware=(),
+        known_firmware=(),
+        hostname_limit=48,
+        display="Body Comp",
+        detection_only=True,
     ),
     "WBS03": ModelSpec(
         transport="classic",

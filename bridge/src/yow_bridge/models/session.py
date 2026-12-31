@@ -159,6 +159,7 @@ class ScaleSession:
         cardio = getattr(self.transport, "wpp_profile", None) == "WBS04"
         body_plus = getattr(self.transport, "wpp_profile", None) == "WBS05"
         body_plus_s = getattr(self.transport, "wpp_profile", None) == "WBS05S"
+        body_comp = getattr(self.transport, "wpp_profile", None) == "WBS12"
         if self.transport_kind != "classic" and modern:
             self.model, self.spec = "WBS13", MODELS["WBS13"]
         if self.transport_kind != "classic" and cardio and name == "Body Cardio" and boot == 12 and identity["hardwareVersion"] == 0xFFFFFF:
@@ -170,6 +171,11 @@ class ScaleSession:
         # join the identity-only allowlist below, so a probed scale is supported.
         if self.transport_kind != "classic" and body_plus_s and name == "Body+" and boot == 8 and identity["hardwareVersion"] == 0xFFFFFF:
             self.model, self.spec = "WBS05S", MODELS["WBS05S"]
+        # Body Comp/WBS12 shares its service pair with the Sleep mat, so only its
+        # own identity promotes it. It stays unsupported (detection_only) until
+        # firmware exists for it.
+        if self.transport_kind != "classic" and body_comp and name == "Body Comp" and boot == 2:
+            self.model, self.spec = "WBS12", MODELS["WBS12"]
         classic = self.transport_kind == "classic"
         if classic:
             # Normalize the candidate model from the observed probe identity.
@@ -186,6 +192,7 @@ class ScaleSession:
             and (self.model != "WBS04" or cardio)
             and (self.model != "WBS05" or body_plus or (classic and s.classic_ota))
             and (self.model != "WBS05S" or body_plus_s)
+            and not s.detection_only
         )
         supported = supported and (self.model in ("WBS13", "WBS04", "WBS05", "WBS05S") or not getattr(self.transport, "identity_only", False))
         # A factory-new Body Smart returned a valid identity with an empty

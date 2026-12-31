@@ -45,6 +45,8 @@ The below models are currently supported. Pull Requests to add more models are v
 
 You can check your model under the batteries. Not all models with the same name (e.g. "Body Smart") are equivalent to one another, so please check the actual model number.
 
+The bridge can also identify the Body Comp (**WBS12**) over Bluetooth, reporting its model, firmware and bootloader. There is no reviewed firmware for it yet, so it is not flashable or enrollable and its setup commands stay disabled.
+
 ## Supported Platforms
 
 The web app and Python bridge are supported on macOS, Windows, and Linux.
