@@ -87,6 +87,7 @@ function editDevice(
   csrf: string,
   users: Row[],
   language: Language,
+  zone?: string,
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
@@ -103,27 +104,24 @@ function editDevice(
     <form action="/scales/${e(s.id)}" method="post">${hidden(csrf)}<input type="hidden" name="purpose" value="device_config">
     <label>${T("users.name")}<input name="label" value="${e(s.label)}" maxlength="80" required></label><label>${T("common.timeZone")}${timeZoneSelect("time_zone", s.time_zone || "")}</label>
     ${scaleModel(s.model)?.localRoster ? `<fieldset><legend>${T("scales.usersOnScale")}</legend><p>${T("scales.usersOnScaleIntro")}</p>${users.map((u) => `<label><input type="checkbox" name="user_ids" value="${e(u.id)}"${s.userIds?.includes(u.id) ? " checked" : ""}> ${e(u.name)}</label>`).join("") || `<p>${t("scales.addUserFirst", { link: `<a href="/users">${T("scales.addUserLink")}</a>` })}</p>`}</fieldset>` : ""}
-    <details class="advanced-settings"><summary>${T("scales.advanced")}</summary><dl class="identity-grid"><dt>${T("scales.lastSync")}</dt><dd>${s.last_session_at ? timeLabel(s.last_session_at, language) : T("scales.notYetSeen")}</dd></dl><p class="hint">${T("scales.advancedHint")}</p><div class="field-list">${scaleModel(s.model)?.transport === "classic" || scaleModel(s.model)?.localRoster ? "" : advanced.map(([key, label]) => `<label>${T(label)}<input type="number" name="${key}" value="${e(s[key] ?? 0)}"></label>`).join("")}</div>${scaleModel(s.model)?.classicGates ? `<p class="hint">${T(scaleModel(s.model)?.classicRoster ? "scales.classicRetainsSettings" : "scales.classicRetains")}</p>` : ""}</details>
+    <details class="advanced-settings"><summary>${T("scales.advanced")}</summary><dl class="identity-grid"><dt>${T("scales.lastSync")}</dt><dd>${s.last_session_at ? timeLabel(s.last_session_at, language, zone) : T("scales.notYetSeen")}</dd></dl><p class="hint">${T("scales.advancedHint")}</p><div class="field-list">${scaleModel(s.model)?.transport === "classic" || scaleModel(s.model)?.localRoster ? "" : advanced.map(([key, label]) => `<label>${T(label)}<input type="number" name="${key}" value="${e(s[key] ?? 0)}"></label>`).join("")}</div>${scaleModel(s.model)?.classicGates ? `<p class="hint">${T(scaleModel(s.model)?.classicRoster ? "scales.classicRetainsSettings" : "scales.classicRetains")}</p>` : ""}</details>
     <div class="dialog-actions"><button>${T("scales.saveSettings")}</button><button class="secondary" type="button" data-close-dialog>${T("common.cancel")}</button></div></form>${scaleModel(s.model)?.localRoster ? "" : `<form action="/users/fetch-withings" method="post" class="modal-secondary-action">${hidden(csrf)}<input type="hidden" name="scale_id" value="${e(s.id)}"><button class="text-button">${!scaleModel(s.model)?.classicGates && !s.settings_ready ? T("scales.finishImport") : T("scales.importUsers")}</button></form>`}</dialog>`;
 }
-function batteryRow(s: Row, language: Language): string {
+function batteryRow(s: Row, language: Language, zone?: string): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
   const level = batteryOf(s);
   if (level === null)
     return `<tr><th>${T("battery.label")}</th><td>${T("battery.notReported")}</td></tr>`;
   const low = level <= LOW_BATTERY;
-  return `<tr class="battery-row"><th>${T("battery.label")}</th><td>${level} %${low ? ` <span class="badge warn">${e(batteryAction(s.model, language))}</span>` : ""}<span class="hint">${e(t("battery.reported", { time: timeLabel(s.last_session_at, language) }))}</span></td></tr>`;
+  return `<tr class="battery-row"><th>${T("battery.label")}</th><td>${level} %${low ? ` <span class="badge warn">${e(batteryAction(s.model, language))}</span>` : ""}<span class="hint">${e(t("battery.reported", { time: timeLabel(s.last_session_at, language, zone) }))}</span></td></tr>`;
 }
-function firmwareRow(s: Row, language: Language): string {
+function firmwareRow(s: Row, language: Language, zone?: string): string {
   const t = translator(language);
   const known = s.firmware_version != null && s.firmware_confirmed_at != null;
   const hint = known
     ? t(s.firmware_source === "wifi" ? "scales.firmwareSeenWifi" : "scales.firmwareSeenBle", {
-        time: new Date(s.firmware_confirmed_at * 1000)
-          .toISOString()
-          .replace("T", " ")
-          .replace(".000Z", " UTC"),
+        time: timeLabel(s.firmware_confirmed_at, language, zone),
       })
     : t("scales.firmwareUnknown");
   return `<tr><th>${e(t("bridge.firmware"))} <span class="info-tip" tabindex="0" aria-label="${e(t("scales.firmwareConfirmation"))}" aria-describedby="firmware-time-${e(s.id)}"><span aria-hidden="true">ⓘ</span><span role="tooltip" id="firmware-time-${e(s.id)}">${e(hint)}</span></span></th><td>${known ? `v${e(s.firmware_version)}` : e(t("scales.notYetConfirmed"))}</td></tr>`;
@@ -133,6 +131,7 @@ export function scalesWorkspace(
   csrf: string,
   users: Row[] = [],
   language: Language = "en",
+  zone?: string,
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
@@ -148,13 +147,13 @@ export function scalesWorkspace(
         String(s.mac)
           .replace(/(..)(?=.)/g, "$1:")
           .toUpperCase(),
-      )}</code></td></tr>${firmwareRow(s, language)}${batteryRow(s, language)}<tr><th>${T("scales.secret")}</th><td><button class="secret-reveal" type="button" data-reveal-secret="scale-secret-${e(s.id)}" aria-expanded="false">•••••••••••••••• <span class="hint">${T("scales.clickToReveal")}</span></button><code id="scale-secret-${e(s.id)}" hidden>${e(s.secret)}</code></td></tr></tbody></table>
+      )}</code></td></tr>${firmwareRow(s, language, zone)}${batteryRow(s, language, zone)}<tr><th>${T("scales.secret")}</th><td><button class="secret-reveal" type="button" data-reveal-secret="scale-secret-${e(s.id)}" aria-expanded="false">•••••••••••••••• <span class="hint">${T("scales.clickToReveal")}</span></button><code id="scale-secret-${e(s.id)}" hidden>${e(s.secret)}</code></td></tr></tbody></table>
       <button type="button" class="text-button" data-open-dialog="edit-device-${e(s.id)}">${T("scales.editSettings")}</button></section>`,
             )
             .join("")
         : `<section><p class="empty">${T("scales.none")}</p><a class="button" href="/firmware">${T("scales.connectFirst")}</a></section>`
     }</div>
-    ${scales.map((s) => editDevice(s, csrf, users, language)).join("")}
+    ${scales.map((s) => editDevice(s, csrf, users, language, zone)).join("")}
     <div class="page-footer"><button class="text-button" type="button" data-open-dialog="device-file-dialog">${T("scales.importFile")}</button></div>
     <dialog id="device-file-dialog"><button class="dialog-close" data-close-dialog type="button">×</button><h2>${T("scales.importFile")}</h2><form action="/scales/import-ble" method="post" enctype="multipart/form-data">${hidden(csrf)}<label>${T("scales.nameOptional")}<input name="label" maxlength="80"></label><label>${T("scales.deviceExport")}<input type="file" name="record" accept=".json" required></label><label>${T("common.timeZone")}${timeZoneSelect("time_zone")}</label><button>${T("bridge.importDevice")}</button></form></dialog>`;
 }
@@ -186,6 +185,7 @@ export function settingsWorkspace(
   language: Language = "en",
   webhook = "",
   webhookLast: WebhookResult | null = null,
+  zone?: string,
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
@@ -212,7 +212,7 @@ export function settingsWorkspace(
             ? "settings.webhookDelivered"
             : "settings.webhookFailed",
           {
-            time: timeLabel(webhookLast.at, language),
+            time: timeLabel(webhookLast.at, language, zone),
             result: failure(webhookLast),
           },
         ),
@@ -230,7 +230,7 @@ export function settingsWorkspace(
       ...LANGUAGES.map((l): [string, string] => [l, LANGUAGE_NAMES[l]]),
     ],
     languagePreference,
-  )}</select></label><button>${e(t("settings.saveDisplay"))}</button></form></section>
+  )}</select></label><label>${T("common.timeZone")}${timeZoneSelect("time_zone", zone)}</label><button>${e(t("settings.saveDisplay"))}</button></form></section>
     <section class="backup-panel"><h2>${T("settings.backup")}</h2><p>${T("settings.backupIntro")}</p><div class="action-row"><a class="button secondary" href="/api/backup/export">${T("settings.export")}</a><button type="button" class="secondary" data-open-dialog="backup-import-dialog">${T("settings.import")}</button></div><p class="hint">${T("settings.exportHint")}</p></section></div>
     <dialog id="backup-import-dialog"><button class="dialog-close" data-close-dialog type="button" aria-label="${T("common.close")}">×</button><h2>${T("settings.import")}</h2><p>${T("settings.importIntro")}</p><form id="backup-import" action="/api/backup/import" method="post" enctype="multipart/form-data">${hidden(csrf)}<label>${T("settings.backupFile")}<input type="file" name="backup" accept=".json" required></label><p class="hint">${T("settings.importHint")}</p><div class="dialog-actions"><button>${T("settings.reviewImport")}</button><button type="button" class="secondary" data-close-dialog>${T("common.cancel")}</button></div></form></dialog>
     <div class="firmware-grid">

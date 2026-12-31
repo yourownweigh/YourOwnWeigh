@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalSqlite } from "../sqlite.ts";
 import { handleApp, type AppEnv } from "../app.ts";
-import { exportBackup } from "../backup.ts";
+import { exportBackup, stageBackup } from "../backup.ts";
 import {
   LANGUAGES,
   MESSAGE_KEYS,
@@ -16,6 +16,12 @@ import {
   translator,
 } from "../i18n.ts";
 import { METRICS } from "../metrics.ts";
+import {
+  displayTimeZone,
+  saveSetting,
+  serverTimeZone,
+  setting,
+} from "../settings.ts";
 import { metricUnit, scaleBatteries, timeLabel, weightLabel } from "../ui.ts";
 import { scalesWorkspace } from "../integrated_ui.ts";
 
@@ -148,6 +154,65 @@ test("dates and weights follow the display language", () => {
   );
   assert.match(timeLabel(1793000000, "de"), /^\d\d\.\d\d\.2026, \d\d:\d\d$/);
   assert.equal(timeLabel(0, "de"), "Unbekannt");
+  assert.equal(timeLabel(1793000000, "de", "UTC"), "26.10.2026, 07:33");
+  assert.equal(
+    timeLabel(1793000000, "de", "America/New_York"),
+    "26.10.2026, 03:33",
+  );
+});
+
+test("an empty or unusual TZ falls back to UTC", () => {
+  const before = process.env.TZ;
+  try {
+    for (const [tz, zone] of [
+      ["Europe/Berlin", "Europe/Berlin"],
+      ["", "UTC"],
+      ["Mars/Olympus", "UTC"],
+      [":/etc/localtime", "UTC"],
+    ]) {
+      process.env.TZ = tz;
+      assert.equal(serverTimeZone(), zone, `TZ=${tz}`);
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+});
+
+test("the display zone falls back to the server, then to the first scale", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "yow-zone-test-"));
+  const store = new LocalSqlite(join(directory, "test.sqlite3"));
+  const db = store.asD1();
+  const before = process.env.TZ;
+  const addScale = (id: number, zone: string | null) =>
+    db
+      .prepare(
+        "INSERT INTO scales(id,label,model,mac,secret,time_zone) VALUES(?,'Scale','WBS04',?,'0123456789abcdef',?)",
+      )
+      .bind(id, `02000000000${id}`, zone)
+      .run();
+  try {
+    process.env.TZ = "UTC";
+    assert.equal(await displayTimeZone(db), "UTC");
+    await addScale(1, null);
+    assert.equal(await displayTimeZone(db), "UTC");
+    await addScale(2, "Mars/Olympus");
+    await addScale(4, "America/New_York");
+    await addScale(5, "Asia/Tokyo");
+    assert.equal(await displayTimeZone(db), "America/New_York");
+    process.env.TZ = "Europe/Berlin";
+    assert.equal(await displayTimeZone(db), "Europe/Berlin");
+    process.env.TZ = "UTC";
+    await saveSetting(db, "display_time_zone", "UTC").run();
+    assert.equal(await displayTimeZone(db), "UTC");
+    await saveSetting(db, "display_time_zone", "Mars/Olympus").run();
+    assert.equal(await displayTimeZone(db), "America/New_York");
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("battery texts follow the display language", () => {
@@ -275,7 +340,76 @@ test("dashboard and settings follow the browser or the saved language", async ()
     );
     assert.match(await (await request("/", "en")).text(), /<html lang="de">/);
 
+    // Saving the form with the zone as shown keeps it automatic.
+    await request("/preferences", "en", "POST", {
+      weight_unit: "kg",
+      time_zone: await displayTimeZone(env.DB),
+    });
+    assert.equal(await setting(env.DB, "display_time_zone"), null);
+
+    const zoneSaved = await request("/preferences", "en", "POST", {
+      weight_unit: "kg",
+      time_zone: "Asia/Tokyo",
+    });
+    assert.equal(zoneSaved.status, 303);
+    const inTokyo = await (await request("/admin", "en")).text();
+    assert.match(inTokyo, /data-selected-zone="Asia\/Tokyo"/);
+    await request("/preferences", "en", "POST", { weight_unit: "lb" });
+    assert.equal(await setting(env.DB, "display_time_zone"), "Asia/Tokyo");
+
+    const unknownZone = await request("/preferences", "en", "POST", {
+      weight_unit: "kg",
+      time_zone: "Mars/Olympus",
+    });
+    assert.equal(
+      new URL(
+        unknownZone.headers.get("location") ?? "",
+        "https://local.test",
+      ).searchParams.get("notice"),
+      "Unknown time zone",
+    );
+    assert.equal(await setting(env.DB, "display_time_zone"), "Asia/Tokyo");
+
+    // Every page shows the reading in that zone, 16:33 in Tokyo.
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO users(id,name,short_name,height_cm,age_years,sex,reference_weight_kg,created_at) VALUES(1,'Jane','JAN',170,40,1,60,1)",
+      ),
+      env.DB.prepare(
+        "INSERT INTO scales(id,label,model,mac,secret,settings_ready,battery_level,last_session_at,firmware_version,firmware_confirmed_at,firmware_source) VALUES(1,'Bathroom','WBS06','020000000001','0123456789abcdef',1,80,1793000000,127,1793000000,'wifi')",
+      ),
+      env.DB.prepare(
+        `INSERT INTO readings(id,scale_id,user_id,attribution,candidate_ids,attribstatus,meastime,time_quality,weight_value,weight_unit,measures_json,payload_hash,first_received_at,last_received_at) VALUES(1,1,1,'assigned','[]',0,1793000000,'trusted',70000,-3,'[]','${"a".repeat(64)}',1793000000,1793000000)`,
+      ),
+    ]);
+    for (const [path, times] of [
+      ["/", 1],
+      ["/readings", 1],
+      ["/users/1/readings", 1],
+      ["/scales", 3],
+    ] as const) {
+      const shown = await (await request(path, "en")).text();
+      const found = shown.match(/26\.10\.2026, \d\d:\d\d/g) ?? [];
+      assert.ok(found.length >= times, `${path}: ${found.length} times`);
+      assert.deepEqual([...new Set(found)], ["26.10.2026, 16:33"], path);
+    }
+
     const backup = await exportBackup(env.DB);
+    assert.equal(
+      backup.sections.settings.find((r) => r.key === "display_time_zone")
+        ?.value,
+      "Asia/Tokyo",
+    );
+    const badZone = structuredClone(backup);
+    badZone.sections.settings.find(
+      (r) => r.key === "display_time_zone",
+    )!.value = "Mars/Olympus";
+    const staged = await stageBackup(env.DB, JSON.stringify(badZone), "admin");
+    const rows = await env.DB.prepare(
+      "SELECT * FROM backup_staging_rows",
+    ).all();
+    assert.ok(staged && rows.results.length);
+    assert.doesNotMatch(JSON.stringify(rows.results), /display_time_zone/);
     assert.equal(
       backup.sections.settings.find((r) => r.key === "display_language")?.value,
       "de",

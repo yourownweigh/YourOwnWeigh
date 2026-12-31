@@ -39,9 +39,11 @@ export function timeZoneSelect(name: string, value = "", id = ""): string {
 }
 const option = (value: string | number, label: string, selected: unknown) =>
   `<option value="${e(value)}"${String(value) === String(selected) ? " selected" : ""}>${e(label)}</option>`;
+/** Without a zone the server's own applies (`TZ`, UTC on Cloudflare). */
 export const timeLabel = (
   value: unknown,
   language: Language = "en",
+  zone?: string,
 ): string => {
   const date = new Date(n(value) * 1000);
   return Number.isFinite(date.valueOf()) && n(value) > 0
@@ -49,6 +51,7 @@ export const timeLabel = (
         new Intl.DateTimeFormat(LOCALES[language], {
           dateStyle: "medium",
           timeStyle: "short",
+          timeZone: zone,
         }).format(date),
       )
     : e(translator(language)("time.unknown"));
@@ -86,6 +89,7 @@ export function scaleBatteries(
   scales: Row[],
   language: Language = "en",
   named = severalScales(scales.length),
+  zone?: string,
 ): string {
   const t = translator(language);
   const badges = scales
@@ -93,7 +97,7 @@ export function scaleBatteries(
       const level = batteryOf(s);
       if (level === null) return "";
       const low = level <= LOW_BATTERY;
-      return `<span class="badge scale-battery${low ? " warn" : ""}" title="${e(t("battery.reportedTitle", { time: timeLabel(s.last_session_at, language) }))}">${SCALE_ICON}${named ? `<span>${e(s.label)}</span>` : ""}${batteryIcon(level)}<span>${level} %</span>${low ? `<span>· ${e(batteryAction(s.model, language))}</span>` : ""}</span>`;
+      return `<span class="badge scale-battery${low ? " warn" : ""}" title="${e(t("battery.reportedTitle", { time: timeLabel(s.last_session_at, language, zone) }))}">${SCALE_ICON}${named ? `<span>${e(s.label)}</span>` : ""}${batteryIcon(level)}<span>${level} %</span>${low ? `<span>· ${e(batteryAction(s.model, language))}</span>` : ""}</span>`;
     })
     .join("");
   return badges ? `<div class="scale-batteries">${badges}</div>` : "";
@@ -254,13 +258,21 @@ export function loginPage(
     : "";
   return `<section><h1>${e(t("auth.signIn"))}</h1><form method="post">${hidden(csrf)}<label>${e(t("auth.username"))}<input name="username" required autocomplete="username"></label><label>${e(t("auth.password"))}<input name="password" type="password" required autocomplete="current-password"></label><button>${e(t("auth.signIn"))}</button></form>${provider}</section>`;
 }
-function readingTime(row: Row, language: Language = "en"): string {
+function readingTime(
+  row: Row,
+  language: Language = "en",
+  zone?: string,
+): string {
   const trusted = row.time_quality === "trusted";
-  return `${timeLabel(trusted ? row.meastime : row.first_received_at, language)}${trusted ? "" : `<span class="hint">${e(translator(language)("reading.receivedTime"))}</span>`}`;
+  return `${timeLabel(trusted ? row.meastime : row.first_received_at, language, zone)}${trusted ? "" : `<span class="hint">${e(translator(language)("reading.receivedTime"))}</span>`}`;
 }
 /** One line per health-sync metric the reading holds (weight, BMI, body fat,
  * fat-free mass), each acknowledged with its time or not acknowledged. */
-function healthSyncStatus(row: Row, language: Language = "en"): string {
+function healthSyncStatus(
+  row: Row,
+  language: Language = "en",
+  zone?: string,
+): string {
   const t = translator(language);
   if (!row.user_id || row.weight_value == null)
     return '<span class="muted">—</span>';
@@ -275,7 +287,7 @@ function healthSyncStatus(row: Row, language: Language = "en"): string {
       const label = e(t(`metric.${key}` as MessageKey));
       const acknowledgedAt = Number(receipts[key]);
       return Number.isFinite(acknowledgedAt) && acknowledgedAt > 0
-        ? `<div>${label}: <span class="badge">${e(t("health.acknowledged"))}</span><time class="hint" datetime="${new Date(acknowledgedAt * 1000).toISOString()}">${timeLabel(acknowledgedAt, language)}</time></div>`
+        ? `<div>${label}: <span class="badge">${e(t("health.acknowledged"))}</span><time class="hint" datetime="${new Date(acknowledgedAt * 1000).toISOString()}">${timeLabel(acknowledgedAt, language, zone)}</time></div>`
         : `<div>${label}: <span class="muted">${e(t("health.notAcknowledged"))}</span></div>`;
     })
     .join("");
@@ -298,13 +310,14 @@ export function dashboardPage(
   language: Language = "en",
   showScale = severalScales(scales.length),
   isAdmin = true,
+  zone?: string,
 ): string {
   const t = translator(language);
   const selections = Object.fromEntries(
     cards.map(({ user, metric = 1 }) => [`metric_${user.id}`, metric]),
   );
   return `<section class="page-heading"><div><h1>${e(t("nav.dashboard"))}</h1></div><a class="button secondary" href="/readings">${e(t("dashboard.viewAllReadings"))}</a></section>
-  ${scaleBatteries(scales, language, showScale)}${
+  ${scaleBatteries(scales, language, showScale, zone)}${
     cards.length
       ? `<div class="cards">${cards
           .map(
@@ -319,7 +332,7 @@ export function dashboardPage(
     ${
       readings.length
         ? `<p class="metric">${metricLabel(readings[0], metric, unit, language)}</p><div class="wide"><table><thead><tr><th>${e(t("dashboard.when"))}</th><th>${e(metricTitle(metric, t))}</th>${showScale ? `<th>${e(t("dashboard.scale"))}</th>` : ""}</tr></thead><tbody>
-    ${readings.map((r) => `<tr data-reading-id="${e(r.id)}"><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`
+    ${readings.map((r) => `<tr data-reading-id="${e(r.id)}"><td>${readingTime(r, language, zone)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`
         : `<p class="empty">${e(t("dashboard.noReadings"))}</p>`
     }</section>`,
           )
@@ -368,6 +381,7 @@ export function readingsPage(
   showScale = true,
   canDelete = true,
   visiblePeople = users.length,
+  zone?: string,
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
@@ -385,7 +399,7 @@ export function readingsPage(
       .map((r) => {
         const ids = readingCandidateIds(r.candidate_ids);
         const unnamed = unnamedIds(r, users);
-        return `<tr data-reading-id="${e(r.id)}"><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showUser ? `<td>${r.user_id ? `<a href="/users/${e(r.user_id)}/readings">${e(r.user_name)}</a>` : `<span class="badge warn">${T("readings.unassigned")}</span>`}</td>` : ""}${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${ids.length ? ids.map((id) => `<code>${e(id)}</code>`).join(", ") : "—"}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}</td>` : ""}<td>${
+        return `<tr data-reading-id="${e(r.id)}"><td>${readingTime(r, language, zone)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showUser ? `<td>${r.user_id ? `<a href="/users/${e(r.user_id)}/readings">${e(r.user_name)}</a>` : `<span class="badge warn">${T("readings.unassigned")}</span>`}</td>` : ""}${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${ids.length ? ids.map((id) => `<code>${e(id)}</code>`).join(", ") : "—"}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language, zone)}</td>` : ""}<td>${
           r.user_id
             ? "—"
             : `<div class="actions">${
@@ -414,6 +428,7 @@ export function userReadingsPage(
   language: Language = "en",
   showScale = true,
   historyImport?: { csrf: string; scales: Row[]; healthSync: boolean },
+  zone?: string,
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
@@ -429,7 +444,7 @@ export function userReadingsPage(
         ? `<div class="wide"><table><thead><tr><th>${T("dashboard.when")}</th><th>${e(metricTitle(metric, t))}</th>${showScale ? `<th>${T("dashboard.scale")}</th>` : ""}<th>${T("userReadings.attribution")}</th>${metric === 1 ? `<th>${T("readings.healthSync")}</th>` : ""}</tr></thead><tbody>${readings
             .map(
               (r) =>
-                `<tr><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${e(attributionLabel(r.attribution, t))}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}</td>` : ""}</tr>`,
+                `<tr><td>${readingTime(r, language, zone)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${e(attributionLabel(r.attribution, t))}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language, zone)}</td>` : ""}</tr>`,
             )
             .join("")}</tbody></table></div>`
         : `<p class="empty">${T("userReadings.none")}</p>`
@@ -489,7 +504,7 @@ export function historyImportReview(r: {
     (r.fresh.length
       ? row(
           t("import.period"),
-          `${timeLabel(r.fresh[0].meastime, r.language)} – ${timeLabel(r.fresh[r.fresh.length - 1].meastime, r.language)}`,
+          `${timeLabel(r.fresh[0].meastime, r.language, r.zone)} – ${timeLabel(r.fresh[r.fresh.length - 1].meastime, r.language, r.zone)}`,
         )
       : "") +
     row(t("import.zone"), e(r.zone)) +

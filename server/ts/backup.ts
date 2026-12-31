@@ -10,6 +10,7 @@ import { isLanguagePreference } from "./i18n.ts";
 import { isHealthSyncMetric, validateStoredMetrics } from "./metrics.ts";
 import { SCALE_MODELS } from "./models.ts";
 import { screenIds } from "./screens.ts";
+import { isTimeZone } from "./settings.ts";
 import { USER_PROFILE_LIMITS } from "./user_profile_limits.ts";
 type Row = Record<string, string | number | null>;
 const columns: Record<string, string[]> = {
@@ -67,6 +68,7 @@ const access = new Set([
 const preferences = new Set([
   "display_weight_unit",
   "display_language",
+  "display_time_zone",
   "next_local_user_id",
 ]);
 const now = () => Math.floor(Date.now() / 1000);
@@ -414,6 +416,10 @@ function parse(raw: string): Backup {
       (r.key === "display_language" && !isLanguagePreference(r.value))
     )
       throw new Error("Unknown preference");
+  // Runtimes know different zones; one unknown here must not block a restore.
+  b.sections.settings = b.sections.settings.filter(
+    (r: Row) => r.key !== "display_time_zone" || isTimeZone(r.value),
+  );
   const seenAccess = new Set();
   for (const r of b.accessSettings) {
     if (r.key === "accounts") {
@@ -599,7 +605,7 @@ export async function commitBackup(
       statements.push(db.prepare(`DELETE FROM ${table}`));
     statements.push(
       db.prepare(
-        "DELETE FROM settings WHERE key IN ('display_weight_unit','display_language')",
+        "DELETE FROM settings WHERE key IN ('display_weight_unit','display_language','display_time_zone')",
       ),
     );
   }

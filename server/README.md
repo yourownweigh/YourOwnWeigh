@@ -63,6 +63,8 @@ Enrollment accepts only own entries in the shared model registry, not inherited 
 
 Timezone arithmetic lives in TypeScript. The browser provides an IANA timezone; the server calculates UTC/current offset/next transition/next offset for both Wi-Fi responses and Bluetooth provisioning. Shared fixtures in `contracts/time/v1/` test boundary behavior and Python's wire encoding.
 
+The web app shows times in the zone chosen under Admin → Display. Until another one is chosen there, it uses the server's zone (`TZ` in Docker). If that is UTC, as on Cloudflare, it uses the zone of the first scale that has one. Stored timestamps and the Readings API stay in UTC.
+
 A Body+ (WBS05, WBS05S) and a Body Cardio (WBS04) also receive their
 scale-wide setup settings (`imt`, `f`, `g`): the values from the scale's stored
 capture when it has all three, the model's defaults when there is no

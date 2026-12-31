@@ -67,7 +67,12 @@ import {
   screenIds,
 } from "./scale_api.ts";
 import { chosenScreens, type ScreenChoice } from "./screens.ts";
-import { saveSetting, setting } from "./settings.ts";
+import {
+  displayTimeZone,
+  isTimeZone,
+  saveSetting,
+  setting,
+} from "./settings.ts";
 import { USER_PROFILE_LIMITS } from "./user_profile_limits.ts";
 import { cmToFeet, feetToCm, kgToPounds, poundsToKg } from "./units.ts";
 import {
@@ -2530,6 +2535,7 @@ export async function handleApp(
     languagePreference,
     request.headers.get("Accept-Language"),
   );
+  const zone = await displayTimeZone(db);
   const t = translator(language);
   const page = (title: string, body: string, active = "") =>
     html(
@@ -2669,11 +2675,7 @@ export async function handleApp(
       if (!scale)
         throw new Error(scales.length ? "Choose a scale" : "Add a scale first");
       const zone = formText(form, "zone");
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: zone || "-" });
-      } catch {
-        throw new Error("Unknown time zone");
-      }
+      if (!isTimeZone(zone)) throw new Error("Unknown time zone");
       const uploads = form
         .getAll("files")
         .filter((f): f is File => f instanceof File && f.size > 0);
@@ -2809,6 +2811,7 @@ export async function handleApp(
           language,
           (await setting(db, WEBHOOK_URL_SETTING)) ?? "",
           parseWebhookResult(await setting(db, WEBHOOK_LAST_SETTING)),
+          zone,
         ) +
         accountsSection(
           csrf,
@@ -2903,6 +2906,7 @@ export async function handleApp(
         language,
         severalScales(await scaleCount(db)),
         isAdmin,
+        zone,
       ),
       "/",
     );
@@ -2946,6 +2950,7 @@ export async function handleApp(
             `SELECT COUNT(*) AS count FROM users WHERE 1=1${userScope(account, "id")}`,
           )
         )?.count ?? 0,
+        zone,
       ),
       "/readings",
     );
@@ -2983,6 +2988,7 @@ export async function handleApp(
           scales: await historyImportScales(db, id),
           healthSync: await usesHealthSync(db, id),
         },
+        zone,
       ),
       "/readings",
     );
@@ -3019,7 +3025,7 @@ export async function handleApp(
       ).map((r) => r.user_id);
     return page(
       t("nav.scales"),
-      scalesWorkspace(scales, csrf, localUsers, language),
+      scalesWorkspace(scales, csrf, localUsers, language, zone),
       "/scales",
     );
   }
@@ -3729,9 +3735,14 @@ async function browserPost(
         ((await setting(db, "display_language")) ?? "auto");
       if (!isLanguagePreference(preference))
         throw new Error("Invalid display language");
+      const zone = formText(form, "time_zone");
+      if (zone && !isTimeZone(zone)) throw new Error("Unknown time zone");
+      // The form always sends a zone. Left as shown, it stays automatic.
+      const zoneChanged = zone && zone !== (await displayTimeZone(db));
       await db.batch([
         saveSetting(db, "display_weight_unit", unit),
         saveSetting(db, "display_language", preference),
+        ...(zoneChanged ? [saveSetting(db, "display_time_zone", zone)] : []),
       ]);
       return go("/admin", "Display settings saved");
     }
