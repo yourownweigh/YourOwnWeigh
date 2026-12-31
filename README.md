@@ -31,4 +31,6 @@ Your model is missing, or you want to help? See [Contributing](CONTRIBUTING.md).
 
 [Tom Anthony](https://github.com/TomAnthony) started YOW ([his story](https://www.tomanthony.co.uk/blog/withings-yow-free-wifi-sync/)) and maintains it together with [Alex (KindOfNerdy)](https://github.com/KindOfNerdy).
 
-Withings is a trademark of Withings SA. This project is not affiliated with, endorsed by or supported by Withings. Use it at your own risk.
+YOW is about interoperability: it lets a scale you own talk to a server you run. Only use it on scales that are yours or that you're allowed to modify.
+
+Withings is a trademark of Withings SA. This project is not affiliated with, endorsed by or supported by Withings. It comes without any warranty, use it at your own risk. Licensed under the [MIT License](LICENSE).
