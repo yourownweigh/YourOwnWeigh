@@ -864,7 +864,7 @@ test("WBS13 authenticates, receives its local roster every session and stores mi
     assert.match(await (await h.web("/?metric_17=11")).text(), /72 bpm/);
     assert.match(await (await h.web("/readings")).text(), />Heart Rate</);
     assert.doesNotMatch(
-      await (await h.web("/users/18/readings")).text(),
+      await (await h.web("/readings?user=18")).text(),
       />Heart Rate</,
     );
     assert.equal(
@@ -1176,8 +1176,8 @@ test("health sync offers weight, body fat and fat-free mass and acknowledges eac
       "fat_ratio_pct",
     ]);
     // A reading with three receipts is still one row on the pages.
-    const page = await (await h.web("/users/17/readings")).text();
-    assert.equal(page.match(/<tr>/g)?.length, 2);
+    const page = await (await h.web("/readings?user=17")).text();
+    assert.equal(page.match(/data-reading-id=/g)?.length, 1);
     assert.match(page, /BMI: <span class="badge">Acknowledged/);
     assert.match(page, /Body Fat: <span class="badge">Acknowledged/);
     assert.match(page, /Fat-Free Mass: <span class="badge">Acknowledged/);
@@ -1346,7 +1346,7 @@ test("health sync calculates body fat and fat-free mass from fat mass and weight
     assert.equal(byId[1].measures.length, 6);
     assert.equal("fat_free_mass_kg" in byId[3].metrics, false);
     // The web column shows the calculated metrics of the Body+ reading.
-    const page = await (await h.web("/users/17/readings")).text();
+    const page = await (await h.web("/readings?user=17")).text();
     assert.match(page, /Body Fat: <span class="badge">Acknowledged/);
     assert.match(page, /BMI: <span class="badge">Acknowledged/);
   } finally {
@@ -1433,7 +1433,7 @@ test("health sync offers BMI from the current profile height with its own receip
     await h.db.prepare("UPDATE users SET height_cm=160 WHERE id=17").run();
     reading = await next();
     assert.equal(reading.bmi, 28.12);
-    const page = await (await h.web("/users/17/readings")).text();
+    const page = await (await h.web("/readings?user=17")).text();
     assert.match(page, /BMI: <span class="muted">Not Acknowledged/);
     assert.equal((await ack(1, "bmi")).status, 200);
     // Reading 2 has no weight: no BMI to offer or acknowledge.
@@ -1656,6 +1656,231 @@ test("readings API returns the weight receipt time and every metric receipt", as
       weights.readings[0].health_sync_acknowledged_at,
       reading.health_sync_acknowledged_at,
     );
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("acknowledged readings can be sent to Apple Health again per reading or by date range", async () => {
+  const h = await harness();
+  try {
+    const addReading = async (id: number, userId: number, date: string) => {
+      const meastime = Date.parse(`${date}T12:00:00Z`) / 1000;
+      await h.db
+        .prepare(
+          `INSERT INTO readings(id,scale_id,user_id,attribution,candidate_ids,attribstatus,meastime,time_quality,weight_value,weight_unit,measures_json,payload_hash,first_received_at,last_received_at)
+           VALUES(?,?,?,'device',?,0,?,'trusted',70000,-3,?,?,?,?)`,
+        )
+        .bind(
+          id,
+          h.scaleId,
+          userId,
+          `[${userId}]`,
+          meastime,
+          '[{"type":1,"value":70000,"unit":-3}]',
+          `resend-${id}`,
+          meastime,
+          meastime,
+        )
+        .run();
+    };
+    await addReading(101, 17, "2026-01-05");
+    await addReading(102, 17, "2026-02-10");
+    await addReading(103, 18, "2026-01-06");
+    await addReading(104, 17, "2026-01-07");
+    const ack = (userId: number, readingId: number, metric: string) =>
+      h.api(
+        `/api/users/${userId}/health-sync/ack?reading_id=${readingId}&metric=${metric}`,
+        "POST",
+      );
+    assert.equal((await ack(17, 101, "weight_kg")).status, 200);
+    assert.equal((await ack(17, 101, "bmi")).status, 200);
+    assert.equal((await ack(17, 102, "weight_kg")).status, 200);
+    assert.equal((await ack(18, 103, "weight_kg")).status, 200);
+    const receipts = async (userId: number) =>
+      (
+        await h.db
+          .prepare(
+            "SELECT reading_id,metric FROM health_sync_receipts WHERE user_id=? ORDER BY reading_id,metric",
+          )
+          .bind(userId)
+          .all<{ reading_id: number; metric: string }>()
+      ).results.map((r) => `${r.reading_id}:${r.metric}`);
+
+    // The person's page offers per-reading resend only for acknowledged readings.
+    const page = await (await h.web("/readings?user=17")).text();
+    assert.equal(page.match(/name="reading_id"/g)?.length, 2);
+    assert.match(page, /data-open-dialog="health-resend-dialog"/);
+    assert.match(page, /Send to Health again/);
+
+    // Preview tells the user how many readings and what to do in Health first.
+    const preview = await h.web(
+      "/users/17/health-sync/reset",
+      new URLSearchParams({ reading_id: "101" }),
+    );
+    assert.equal(preview.status, 200);
+    const confirmPage = await preview.text();
+    assert.match(
+      confirmPage,
+      /1 reading will be sent to Apple Health again on the next Shortcut run\./,
+    );
+    assert.match(
+      confirmPage,
+      /Delete the old samples in the Apple Health app first\./,
+    );
+    assert.deepEqual(await receipts(17), [
+      "101:bmi",
+      "101:weight_kg",
+      "102:weight_kg",
+    ]);
+
+    // Confirming clears every metric receipt of that reading only.
+    const reset = await h.web(
+      "/users/17/health-sync/reset",
+      new URLSearchParams({ reading_id: "101", confirm: "1" }),
+    );
+    assert.equal(reset.status, 303);
+    assert.match(reset.headers.get("location") ?? "", /^\/readings\?user=17/);
+    assert.deepEqual(await receipts(17), ["102:weight_kg"]);
+    assert.deepEqual(await receipts(18), ["103:weight_kg"]);
+    const next = (await (
+      await h.api(
+        `/api/users/17/health-sync/next?since=2026-01-01&metrics=${ALL_METRICS}`,
+      )
+    ).json()) as any;
+    assert.equal(next.reading.id, 101);
+    assert.equal(typeof next.reading.weight_kg, "number");
+    assert.equal(typeof next.reading.bmi, "number");
+
+    // Restore reading 101's receipts and reset January-February as a range.
+    assert.equal((await ack(17, 101, "weight_kg")).status, 200);
+    assert.equal((await ack(17, 101, "bmi")).status, 200);
+    const rangePreview = await h.web(
+      "/users/17/health-sync/reset",
+      new URLSearchParams({ from: "2026-01-01", to: "2026-02-28" }),
+    );
+    assert.equal(rangePreview.status, 200);
+    const rangePage = await rangePreview.text();
+    assert.match(
+      rangePage,
+      /2 readings will be sent to Apple Health again on the next Shortcut run\./,
+    );
+    assert.match(rangePage, /2026-01-01 – 2026-02-28/);
+    assert.match(rangePage, /Run the Shortcut again until everything has been sent\./);
+    assert.match(rangePage, /up to 100 readings\./);
+    assert.deepEqual(await receipts(17), [
+      "101:bmi",
+      "101:weight_kg",
+      "102:weight_kg",
+    ]);
+    const rangeReset = await h.web(
+      "/users/17/health-sync/reset",
+      new URLSearchParams({
+        from: "2026-01-01",
+        to: "2026-02-28",
+        confirm: "1",
+      }),
+    );
+    assert.equal(rangeReset.status, 303);
+    assert.match(rangeReset.headers.get("location") ?? "", /^\/readings\?user=17/);
+    assert.deepEqual(await receipts(17), []);
+    assert.deepEqual(await receipts(18), ["103:weight_kg"]);
+
+    // Unacknowledged readings and invalid or empty ranges change nothing.
+    const refusedFields: Array<Record<string, string>> = [
+      { reading_id: "104" },
+      { from: "2026-03-01", to: "2026-01-01" },
+      { from: "not-a-date", to: "2026-01-31" },
+      { from: "2026-01-01", to: "2026-01-31" },
+    ];
+    for (const fields of refusedFields) {
+      const refused = await h.web(
+        "/users/17/health-sync/reset",
+        new URLSearchParams(fields),
+      );
+      assert.equal(refused.status, 303);
+      assert.match(refused.headers.get("location") ?? "", /^\/readings\?user=17/);
+    }
+    assert.deepEqual(await receipts(17), []);
+    assert.deepEqual(await receipts(18), ["103:weight_kg"]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("the readings page filters by person and pages with newer and older cursors", async () => {
+  const h = await harness();
+  try {
+    const add = async (id: number, userId: number, time: number) =>
+      h.db
+        .prepare(
+          `INSERT INTO readings(id,scale_id,user_id,attribution,candidate_ids,attribstatus,meastime,time_quality,weight_value,weight_unit,measures_json,payload_hash,first_received_at,last_received_at)
+           VALUES(?,?,?,'device',?,0,?,'trusted',70000,-3,?,'paging-' || ?,?,?)`,
+        )
+        .bind(
+          id,
+          h.scaleId,
+          userId,
+          `[${userId}]`,
+          time,
+          '[{"type":1,"value":70000,"unit":-3}]',
+          id,
+          time,
+          time,
+        )
+        .run();
+    const base = 1767225600;
+    for (let i = 0; i < 23; i++) await add(1000 + i, 17, base + i * 60);
+    for (let i = 0; i < 3; i++) await add(2000 + i, 18, base - 600 + i * 60);
+    await h.db
+      .prepare(
+        `INSERT INTO readings(id,scale_id,user_id,attribution,candidate_ids,attribstatus,meastime,time_quality,weight_value,weight_unit,measures_json,payload_hash,first_received_at,last_received_at)
+         VALUES(3000,?,17,'device','[17]',0,?,'trusted',NULL,NULL,'[{"type":11,"value":72,"unit":0}]','paging-hr',?,?)`,
+      )
+      .bind(h.scaleId, base - 3600, base - 3600, base - 3600)
+      .run();
+    const idsOn = (html: string) =>
+      [...html.matchAll(/data-reading-id="(\d+)"/g)].map((m) => Number(m[1]));
+    const hrefFor = (html: string, label: string) => {
+      const match = new RegExp(`<a[^>]+href="([^"]+)">${label}</a>`).exec(html);
+      assert.ok(match, `${label} link missing`);
+      return decodeURIComponent(match[1].replaceAll("&amp;", "&"));
+    };
+
+    // Everyone view shows the person column; the dashboard links to one person and metric.
+    const dashboard = await (await h.web("/")).text();
+    assert.match(dashboard, /href="\/readings\?user=17&amp;metric=1">Alex</);
+    const everyone = await (await h.web("/readings")).text();
+    assert.match(everyone, /<th>User<\/th>/);
+    assert.equal(idsOn(everyone).length, 10);
+    assert.match(everyone, /<form method="get" class="metric-picker">/);
+    assert.match(everyone, /<option value="17">Alex<\/option>|<option value="17"[^>]*>Alex<\/option>/);
+
+    // Filtering to Alex hides the person column, keeps the filter in the metric picker,
+    // and pages 10 at a time with the same time:id cursor as the Readings API.
+    const first = await (await h.web("/readings?user=17")).text();
+    assert.doesNotMatch(first, /<th>User<\/th>/);
+    assert.match(first, /<input type="hidden" name="user" value="17">/);
+    assert.match(first, /<option value="17" selected>Alex<\/option>/);
+    assert.deepEqual(idsOn(first), [1022, 1021, 1020, 1019, 1018, 1017, 1016, 1015, 1014, 1013]);
+    assert.doesNotMatch(first, />Newer</);
+    const older1 = hrefFor(first, "Older");
+    assert.match(older1, new RegExp(`^/readings\\?metric=1&user=17&cursor=${base + 13 * 60}:1013$`));
+
+    const second = await (await h.web(older1)).text();
+    assert.deepEqual(idsOn(second), [1012, 1011, 1010, 1009, 1008, 1007, 1006, 1005, 1004, 1003]);
+    const backToFirst = hrefFor(second, "Newer");
+    assert.match(backToFirst, new RegExp(`^/readings\\?metric=1&user=17&newer=${base + 12 * 60}:1012$`));
+    assert.deepEqual(idsOn(await (await h.web(backToFirst)).text()), idsOn(first));
+    const older2 = hrefFor(second, "Older");
+    const third = await (await h.web(older2)).text();
+    assert.deepEqual(idsOn(third), [1002, 1001, 1000]);
+    assert.doesNotMatch(third, />Older</);
+    const backToSecond = hrefFor(third, "Newer");
+    assert.deepEqual(idsOn(await (await h.web(backToSecond)).text()), idsOn(second));
+
+    // A forged or invalid cursor falls back to the newest page instead of failing.
+    assert.deepEqual(idsOn(await (await h.web("/readings?user=17&cursor=nope")).text()), idsOn(first));
   } finally {
     h.cleanup();
   }

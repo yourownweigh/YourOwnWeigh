@@ -72,7 +72,11 @@ test("an administrator creates a user account that is linked by name and sees on
     assert.doesNotMatch(readings, /Bob|82\.0/);
     assert.match(readings, /99\.0/); // unassigned readings are visible
     assert.doesNotMatch(readings, /\/readings\/3\/delete/);
-    assert.equal((await jane.call("/users/1/readings")).status, 200);
+    assert.equal((await jane.call("/readings?user=1")).status, 200);
+    assert.equal((await jane.call("/readings?user=2")).status, 404);
+    const oldPersonLink = await jane.call("/users/1/readings");
+    assert.equal(oldPersonLink.status, 303);
+    assert.equal(location(oldPersonLink), "/readings?user=1");
     assert.equal((await jane.call("/users/2/readings")).status, 404);
     for (const path of ["/users", "/scales", "/admin", "/settings", "/firmware"])
       assert.match(location(await jane.call(path)), /^\/\?notice=Administrator\+access\+required/);
@@ -621,9 +625,9 @@ test("an administrator who narrows their own view only sees the chosen people, y
     const dashboard = await (await admin.call("/")).text();
     assert.match(dashboard, /Jane/);
     assert.doesNotMatch(dashboard, /Bob/);
-    assert.equal((await admin.call("/users/1/readings")).status, 200);
+    assert.equal((await admin.call("/readings?user=1")).status, 200);
     // A person's own page stays open to administrators.
-    assert.equal((await admin.call("/users/2/readings")).status, 200);
+    assert.equal((await admin.call("/readings?user=2")).status, 200);
     const readings = await (await admin.call("/readings")).text();
     assert.doesNotMatch(readings, /82\.0/);
     // Management pages still list everyone, and admin actions are not narrowed.
@@ -650,6 +654,61 @@ test("an administrator who narrows their own view only sees the chosen people, y
   }
 });
 
+test("a user account can send its own people's readings to Health again, not another person's", async () => {
+  const h = await household();
+  try {
+    const admin = await adminBrowser(h.env);
+    const created = await admin.post(
+      "/accounts",
+      { username: "jane", password: "jane-password-1", role: "user" },
+      "/admin",
+    );
+    assert.match(location(created), /Account\+created/);
+    await h.db
+      .prepare(
+        "INSERT INTO health_sync_receipts(user_id,reading_id,metric,synced_at) VALUES(1,1,'weight_kg',1),(2,2,'weight_kg',1)",
+      )
+      .run();
+    const jane = browser(h.env);
+    assert.equal(location(await jane.login("jane", "jane-password-1")).startsWith("/?"), true);
+    const page = await (await jane.call("/readings?user=1")).text();
+    assert.match(page, /action="\/users\/1\/health-sync\/reset"/);
+    const preview = await jane.post(
+      "/users/1/health-sync/reset",
+      { reading_id: "1" },
+      "/readings?user=1",
+    );
+    assert.equal(preview.status, 200);
+    assert.match(await preview.text(), /1 reading will be sent to Apple Health again/);
+    const confirm = await jane.post(
+      "/users/1/health-sync/reset",
+      { reading_id: "1", confirm: "1" },
+      "/readings?user=1",
+    );
+    assert.equal(confirm.status, 303);
+    assert.match(location(confirm), /^\/readings\?user=1/);
+    const receipts = async () =>
+      (
+        await h.db
+          .prepare(
+            "SELECT user_id,reading_id FROM health_sync_receipts ORDER BY user_id,reading_id",
+          )
+          .all<{ user_id: number; reading_id: number }>()
+      ).results.map((r) => ({ ...r }));
+    assert.deepEqual(await receipts(), [{ user_id: 2, reading_id: 2 }]);
+    const foreign = await jane.post(
+      "/users/2/health-sync/reset",
+      { reading_id: "2" },
+      "/readings?user=1",
+    );
+    assert.equal(foreign.status, 303);
+    assert.match(location(foreign), /^\/\?notice=Unknown\+user/);
+    assert.deepEqual(await receipts(), [{ user_id: 2, reading_id: 2 }]);
+  } finally {
+    h.close();
+  }
+});
+
 test("the readings page keeps the person column while a retired person's readings are listed", async () => {
   const h = await household();
   try {
@@ -657,12 +716,15 @@ test("the readings page keeps the person column while a retired person's reading
     await h.db.prepare("DELETE FROM readings WHERE id=3").run();
     await h.db.prepare("UPDATE users SET active=0 WHERE id=2").run();
     const both = await (await admin.call("/readings")).text();
-    assert.match(both, /href="\/users\/1\/readings">Jane</);
-    assert.match(both, /href="\/users\/2\/readings">Bob</);
+    assert.match(both, /href="\/readings\?user=1&amp;metric=1">Jane</);
+    assert.match(both, /href="\/readings\?user=2&amp;metric=1">Bob</);
     // Only one person at all: the column says nothing.
     await h.db.prepare("DELETE FROM readings WHERE user_id=2").run();
     await h.db.prepare("DELETE FROM users WHERE id=2").run();
-    assert.doesNotMatch(await (await admin.call("/readings")).text(), /href="\/users\/1\/readings"/);
+    assert.doesNotMatch(
+      await (await admin.call("/readings")).text(),
+      /href="\/readings\?user=1/,
+    );
   } finally {
     h.close();
   }

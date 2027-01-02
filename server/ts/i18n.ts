@@ -175,6 +175,30 @@ const en = {
   "account.profileHint": "You can edit the profiles of these people.",
   "health.notAcknowledged": "Not Acknowledged",
   "health.acknowledged": "Acknowledged",
+  "health.sendAgain": "Send to Health again",
+  "health.sendRange": "Send a date range to Health again…",
+  "health.resendTitle": "Send to Apple Health again",
+  "health.resendIntro":
+    "Pick a date range to make its readings available to the Apple Health Shortcut again.",
+  "health.from": "From",
+  "health.to": "To",
+  "health.dateRangeHint":
+    "Dates are UTC and inclusive. Only readings with Apple Health receipts in the range are offered again.",
+  "health.review": "Review",
+  "health.confirmTitle": "Send to Health again",
+  "health.confirmCountOne":
+    "1 reading will be sent to Apple Health again on the next Shortcut run.",
+  "health.confirmCount":
+    "{count} readings will be sent to Apple Health again on the next Shortcut run.",
+  "health.confirmDeleteFirst":
+    "Delete the old samples in the Apple Health app first. The Shortcut can only add samples, not replace or delete them.",
+  "health.confirmLargeRange":
+    "Each Shortcut run sends up to 100 readings. Run the Shortcut again until everything has been sent.",
+  "health.range": "Date range",
+  "health.confirm": "Send again",
+  "readings.everyone": "Everyone",
+  "readings.newer": "Newer",
+  "readings.older": "Older",
   "readings.user": "User",
   "readings.healthSync": "Health Sync",
   "readings.actions": "Actions",
@@ -635,6 +659,14 @@ const en = {
   "msg.unknownImportedUser": "Unknown imported user",
   "msg.unknownScale": "Unknown scale",
   "msg.unknownUser": "Unknown user",
+  "msg.unknownReading": "Unknown reading",
+  "msg.chooseAValidStartAndEndDate": "Choose a valid start and end date",
+  "msg.theStartDateMustBeOnOrBefore":
+    "The start date must be on or before the end date",
+  "msg.noAcknowledgedReadingsToSendToApple":
+    "No acknowledged readings to send to Apple Health again",
+  "msg.appleHealthSyncResetRunTheShortcutAgain":
+    "Apple Health sync reset; run the Shortcut again",
   "msg.importedReadings": "Imported {count} readings",
   "msg.importChooseFiles": "Choose the export files",
   "msg.importChooseScale": "Choose a scale",
@@ -1099,6 +1131,30 @@ const de: Record<MessageKey, string> = {
   "account.profileHint": "Du kannst die Profile dieser Personen bearbeiten.",
   "health.notAcknowledged": "Nicht bestätigt",
   "health.acknowledged": "Bestätigt",
+  "health.sendAgain": "Erneut an Health senden",
+  "health.sendRange": "Ein Datumsintervall erneut an Health senden…",
+  "health.resendTitle": "Erneut an Apple Health senden",
+  "health.resendIntro":
+    "Wähle ein Datumsintervall, damit seine Messungen wieder für den Apple-Health-Kurzbefehl bereitstehen.",
+  "health.from": "Von",
+  "health.to": "Bis",
+  "health.dateRangeHint":
+    "Datumswerte gelten in UTC und einschließlich. Nur Messungen mit Apple-Health-Bestätigung in diesem Zeitraum werden erneut angeboten.",
+  "health.review": "Prüfen",
+  "health.confirmTitle": "Erneut an Health senden",
+  "health.confirmCountOne":
+    "1 Messung wird beim nächsten Lauf des Kurzbefehls erneut an Apple Health gesendet.",
+  "health.confirmCount":
+    "{count} Messungen werden beim nächsten Lauf des Kurzbefehls erneut an Apple Health gesendet.",
+  "health.confirmDeleteFirst":
+    "Lösche zuerst die alten Einträge in der App „Health“. Der Kurzbefehl kann Einträge nur hinzufügen, nicht ersetzen oder löschen.",
+  "health.confirmLargeRange":
+    "Ein Lauf des Kurzbefehls sendet bis zu 100 Messungen. Führe den Kurzbefehl erneut aus, bis alles gesendet wurde.",
+  "health.range": "Datumsintervall",
+  "health.confirm": "Erneut senden",
+  "readings.everyone": "Alle",
+  "readings.newer": "Neuer",
+  "readings.older": "Älter",
   "readings.user": "Person",
   "readings.healthSync": "Health-Sync",
   "readings.actions": "Aktionen",
@@ -1579,6 +1635,15 @@ const de: Record<MessageKey, string> = {
   "msg.unknownImportedUser": "Unbekannte importierte Person",
   "msg.unknownScale": "Unbekannte Waage",
   "msg.unknownUser": "Unbekannte Person",
+  "msg.unknownReading": "Unbekannte Messung",
+  "msg.chooseAValidStartAndEndDate":
+    "Wähle ein gültiges Start- und Enddatum",
+  "msg.theStartDateMustBeOnOrBefore":
+    "Das Startdatum muss am oder vor dem Enddatum liegen",
+  "msg.noAcknowledgedReadingsToSendToApple":
+    "Keine bestätigten Messungen zum erneuten Senden an Apple Health",
+  "msg.appleHealthSyncResetRunTheShortcutAgain":
+    "Apple-Health-Sync zurückgesetzt; führe den Kurzbefehl erneut aus",
   "msg.importedReadings": "{count} Messungen importiert",
   "msg.importChooseFiles": "Wähle die Exportdateien aus",
   "msg.importChooseScale": "Wähle eine Waage aus",

@@ -145,8 +145,10 @@ reply to the scale.
 Use [`/api/users/USER/readings`](../contracts/readings/v1/README.md) for all metrics
 and raw groups. `/weights` remains weight-only. The health-sync endpoints track
 weight, BMI, body fat and fat-free mass per reading and acknowledge each separately;
-`next` offers only the metrics requested with `metrics` (default: weight only). See
-the contract.
+`next` offers only the metrics requested with `metrics` (default: weight only). The
+web app's Readings page filters by person and pages with the same cursor; the old
+person Readings URL redirects there. It can clear a reading's Health receipts, or
+those of a UTC date range, so the Shortcut offers them again. See the contract.
 Migration `0008_measurement_groups.sql` makes stored weight optional and preserves
 existing reading IDs and Health receipts. Local SQLite applies it automatically;
 apply pending D1 migrations before deploying the updated Worker.

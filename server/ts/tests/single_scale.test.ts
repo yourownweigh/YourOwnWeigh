@@ -4,7 +4,6 @@ import {
   dashboardPage,
   readingsPage,
   scaleBatteries,
-  userReadingsPage,
   usersPage,
 } from "../ui.ts";
 
@@ -56,7 +55,9 @@ test("readings pages hide the scale column unless there are several scales", () 
   assert.doesNotMatch(list(false), /<th>Scale<\/th>|<td>Bathroom<\/td>/);
   assert.match(list(true), /<th>Scale<\/th>[^]*<td>Bathroom<\/td>/);
   const history = (show: boolean) =>
-    userReadingsPage(user, [reading], "kg", undefined, 1, "en", show);
+    readingsPage([reading], [user], "kg", "csrf", undefined, 1, "en", show, true, 1, {
+      selectedUser: user,
+    });
   assert.doesNotMatch(history(false), /<th>Scale<\/th>|<td>Bathroom<\/td>/);
   assert.match(history(true), /<th>Scale<\/th>[^]*<td>Bathroom<\/td>/);
 });
