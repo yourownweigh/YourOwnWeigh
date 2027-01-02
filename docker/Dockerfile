@@ -32,4 +32,8 @@ ENV YOW_DB_PATH=/data/yow.sqlite3 \
     YOW_TRUST_PROXY=1
 
 EXPOSE 8080
+# A plain GET through the container listener: any HTTP answer below 500 means
+# the Node app is up, before or after first-run setup.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.YOW_PORT||8080)+'/login',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "--experimental-strip-types", "server/ts/local.ts"]
