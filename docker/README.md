@@ -44,6 +44,11 @@ build instead, uncomment `build:` in the compose and start with
 `image:` line in your compose file to `ghcr.io/yourownweigh/yourownweigh:latest`
 and run `docker compose pull && docker compose up -d`. Your `data/` stays as it is.
 
+The image includes a `HEALTHCHECK` that requests `/login` from the container's
+own listener, so `docker ps` and Portainer report it as healthy once the Node
+app answers (also before first-run setup). It checks only the container
+process, not your reverse proxy.
+
 Read the first-run bootstrap token with `docker logs yourownweigh`, open your
 dashboard URL and create the first administrator (username and password). To
 migrate an instance, drop its DB in `data/yow.sqlite3` before the first start
