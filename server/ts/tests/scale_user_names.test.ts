@@ -469,7 +469,9 @@ test("a retired person's scale ID is not offered for naming", async () => {
     const page = await (await h.request("/readings")).text();
     assert.match(page, /26954592/);
     assert.doesNotMatch(page, /name-scale-user/);
-    assert.doesNotMatch(page, /<option value="26954592"/);
+    // The retired person can still be filtered to, but nobody can be assigned.
+    assert.match(page, /<option value="26954592">Retired<\/option>/);
+    assert.doesNotMatch(page, /action="\/readings\/1\/assign"/);
   } finally {
     h.cleanup();
   }
@@ -521,8 +523,11 @@ test("next to a retired person, unknown IDs and active people stay available", a
     const page = await (await h.request("/readings")).text();
     assert.match(page, /name-scale-user/);
     assert.match(page, /name="candidate_id" value="1003"/);
-    assert.doesNotMatch(page, /value="1001"/);
-    assert.match(page, /<option value="1002"/);
+    const assign = /<form class="inline-form" action="\/readings\/1\/assign"[\s\S]*?<\/form>/.exec(page)?.[0] ?? "";
+    assert.match(assign, /<option value="1002">Active<\/option>/);
+    assert.doesNotMatch(assign, /value="1001"/);
+    // The retired person is still available in the filter.
+    assert.match(page, /<option value="1001">Retired<\/option>/);
   } finally {
     h.cleanup();
   }

@@ -141,7 +141,7 @@ function metricPicker(
   metrics: Metric[],
   selected: number,
   name = "metric",
-  selections: Record<string, number> = {},
+  selections: Record<string, string | number> = {},
   t: Translate = translator("en"),
 ): string {
   if (metrics.length < 2) return "";
@@ -320,7 +320,7 @@ export function dashboardPage(
               metrics = [METRICS[0]],
               metric = 1,
             }) => `<section class="card"><div class="section-heading"><div>
-    <h2><a href="/users/${e(user.id)}/readings">${e(user.name)}</a></h2></div><a href="/users/${e(user.id)}/readings">${e(t("dashboard.allReadings"))}</a></div>
+    <h2><a href="/readings?user=${e(user.id)}&amp;metric=${e(metric)}">${e(user.name)}</a></h2></div><a href="/readings?user=${e(user.id)}&amp;metric=${e(metric)}">${e(t("dashboard.allReadings"))}</a></div>
     ${metricPicker(metrics, metric, `metric_${user.id}`, selections, t)}
     ${
       readings.length
@@ -374,26 +374,75 @@ export function readingsPage(
   showScale = true,
   canDelete = true,
   visiblePeople = users.length,
+  options: {
+    selectedUser?: Row | null;
+    paging?: { newerUrl?: string; olderUrl?: string };
+    historyImport?: { csrf: string; scales: Row[]; healthSync: boolean };
+    healthReset?: { csrf: string; hasReceipts: boolean };
+  } = {},
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
+  const selectedUser = options.selectedUser ?? null;
   // `users` holds retired people too, so their IDs are not offered for naming;
   // only active people can be picked for "Assign To".
   const active = users.filter((u) => u.active !== 0);
   // With a single visible person the column says nothing, unless readings still need an owner.
   // Retired people count too: their readings still show up here.
-  const showUser = visiblePeople > 1 || readings.some((r) => !r.user_id);
-  return `<section><h1>${T("nav.readings")}</h1>${metricPicker(metrics, metric, "metric", {}, t)}
+  const showUser =
+    !selectedUser && (visiblePeople > 1 || readings.some((r) => !r.user_id));
+  const importing =
+    selectedUser && options.historyImport?.scales.length
+      ? options.historyImport
+      : null;
+  const resending =
+    selectedUser && options.healthReset?.hasReceipts
+      ? options.healthReset
+      : null;
+  const actions = [
+    resending
+      ? `<button type="button" class="secondary" data-open-dialog="health-resend-dialog">${T("health.sendRange")}</button>`
+      : "",
+    importing
+      ? `<button type="button" class="secondary" data-open-dialog="history-import-dialog">${T("import.button")}</button>`
+      : "",
+  ].join("");
+  const csrfToken = options.healthReset?.csrf ?? csrf;
+  const resendButton = (r: Row) =>
+    metric === 1 &&
+    options.healthReset &&
+    r.user_id &&
+    hasHealthSyncReceipts(r)
+      ? `<form class="inline-form" action="/users/${e(r.user_id)}/health-sync/reset" method="post">${hidden(csrfToken)}<input type="hidden" name="reading_id" value="${e(r.id)}"><button class="secondary">${T("health.sendAgain")}</button></form>`
+      : "";
+  const personFilter = `<form method="get" class="metric-picker"><input type="hidden" name="metric" value="${e(metric)}"><label>${T("readings.user")}<select name="user" data-submit-on-change><option value="">${T("readings.everyone")}</option>${users.map((u) => option(u.id, u.name, selectedUser?.id ?? "")).join("")}</select></label><button class="secondary" type="submit">${T("metric.show")}</button></form>`;
+  const metricSelector = metricPicker(
+    metrics,
+    metric,
+    "metric",
+    selectedUser ? { user: String(selectedUser.id) } : {},
+    t,
+  );
+  const paging = options.paging;
+  return `<section><div class="page-heading"><h1>${T("nav.readings")}</h1>${actions ? `<div class="actions">${actions}</div>` : ""}</div>${
+    resending && selectedUser
+      ? healthResendDialog(selectedUser, resending.csrf, t)
+      : ""
+  }${importing && selectedUser ? historyImportDialog(selectedUser, importing, t) : ""}
+    ${personFilter}${metricSelector}
     ${
       readings.length
-        ? `<div class="wide"><table><thead><tr><th>${T("dashboard.when")}</th><th>${e(metricTitle(metric, t))}</th>${showUser ? `<th>${T("readings.user")}</th>` : ""}${showScale ? `<th>${T("dashboard.scale")}</th>` : ""}<th>${T("readings.scaleId")}</th>${metric === 1 ? `<th>${T("readings.healthSync")}</th>` : ""}<th>${T("readings.actions")}</th></tr></thead><tbody>
+        ? `<div class="wide"><table><thead><tr><th>${T("dashboard.when")}</th><th>${e(metricTitle(metric, t))}</th>${showUser ? `<th>${T("readings.user")}</th>` : ""}${showScale ? `<th>${T("dashboard.scale")}</th>` : ""}<th>${T("readings.scaleId")}</th><th>${T("userReadings.attribution")}</th>${metric === 1 ? `<th>${T("readings.healthSync")}</th>` : ""}<th>${T("readings.actions")}</th></tr></thead><tbody>
     ${readings
       .map((r) => {
         const ids = readingCandidateIds(r.candidate_ids);
         const unnamed = unnamedIds(r, users);
-        return `<tr data-reading-id="${e(r.id)}"><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showUser ? `<td>${r.user_id ? `<a href="/users/${e(r.user_id)}/readings">${e(r.user_name)}</a>` : `<span class="badge warn">${T("readings.unassigned")}</span>`}</td>` : ""}${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${ids.length ? ids.map((id) => `<code>${e(id)}</code>`).join(", ") : "—"}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}</td>` : ""}<td>${
+        const resend = resendButton(r);
+        return `<tr data-reading-id="${e(r.id)}"><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showUser ? `<td>${r.user_id ? `<a href="/readings?user=${e(r.user_id)}&amp;metric=${e(metric)}">${e(r.user_name)}</a>` : `<span class="badge warn">${T("readings.unassigned")}</span>`}</td>` : ""}${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${ids.length ? ids.map((id) => `<code>${e(id)}</code>`).join(", ") : "—"}</td><td>${e(attributionLabel(r.attribution, t))}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}</td>` : ""}<td>${
           r.user_id
-            ? "—"
+            ? resend
+              ? `<div class="actions">${resend}</div>`
+              : "—"
             : `<div class="actions">${
                 canDelete && unnamed.length
                   ? `<button type="button" class="secondary" data-open-dialog="name-scale-user-${e(r.id)}">${T("readings.nameScaleUser")}</button>`
@@ -404,58 +453,17 @@ export function readingsPage(
       })
       .join("")}
     </tbody></table></div>`
-        : `<p class="empty">${T("dashboard.noReadings")}</p>`
+        : `<p class="empty">${selectedUser ? T("userReadings.none") : T("dashboard.noReadings")}</p>`
+    }
+    ${
+      paging && (paging.newerUrl || paging.olderUrl)
+        ? `<div class="action-row">${paging.newerUrl ? `<a class="button secondary" href="${e(paging.newerUrl)}">${T("readings.newer")}</a>` : ""}${paging.olderUrl ? `<a class="button secondary" href="${e(paging.olderUrl)}">${T("readings.older")}</a>` : ""}</div>`
+        : ""
     }
     ${readings
       .filter((r) => canDelete && !r.user_id && unnamedIds(r, users).length)
       .map((r) => nameScaleUserDialog(r, unnamedIds(r, users), csrf, t, unit))
       .join("")}</section>`;
-}
-export function userReadingsPage(
-  user: Row,
-  readings: Row[],
-  unit: string,
-  metrics: Metric[] = [METRICS[0]],
-  metric = 1,
-  language: Language = "en",
-  showScale = true,
-  historyImport?: { csrf: string; scales: Row[]; healthSync: boolean },
-  healthReset?: { csrf: string; hasReceipts: boolean },
-): string {
-  const t = translator(language);
-  const T = (key: MessageKey) => e(t(key));
-  const title = e(t("userReadings.title", { name: String(user.name ?? "") }));
-  const importing = historyImport?.scales.length ? historyImport : null;
-  const resending = healthReset?.hasReceipts ? healthReset : null;
-  const actions = [
-    resending
-      ? `<button type="button" class="secondary" data-open-dialog="health-resend-dialog">${T("health.sendRange")}</button>`
-      : "",
-    importing
-      ? `<button type="button" class="secondary" data-open-dialog="history-import-dialog">${T("import.button")}</button>`
-      : "",
-  ].join("");
-  const resendButton = (r: Row) =>
-    resending && metric === 1 && hasHealthSyncReceipts(r)
-      ? `<form class="inline-form" action="/users/${e(user.id)}/health-sync/reset" method="post">${hidden(resending.csrf)}<input type="hidden" name="reading_id" value="${e(r.id)}"><button class="secondary">${T("health.sendAgain")}</button></form>`
-      : "";
-  return `<section><a href="/">${T("userReadings.back")}</a>${
-    actions || importing
-      ? `<div class="page-heading"><h1>${title}</h1>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`
-      : `<h1>${title}</h1>`
-  }${resending ? healthResendDialog(user, resending.csrf, t) : ""}${
-    importing ? historyImportDialog(user, importing, t) : ""
-  }${metricPicker(metrics, metric, "metric", {}, t)}
-    ${
-      readings.length
-        ? `<div class="wide"><table><thead><tr><th>${T("dashboard.when")}</th><th>${e(metricTitle(metric, t))}</th>${showScale ? `<th>${T("dashboard.scale")}</th>` : ""}<th>${T("userReadings.attribution")}</th>${metric === 1 ? `<th>${T("readings.healthSync")}</th>` : ""}</tr></thead><tbody>${readings
-            .map((r) => {
-              const resend = resendButton(r);
-              return `<tr><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${e(attributionLabel(r.attribution, t))}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}${resend ? `<div class="actions">${resend}</div>` : ""}</td>` : ""}</tr>`;
-            })
-            .join("")}</tbody></table></div>`
-        : `<p class="empty">${T("userReadings.none")}</p>`
-    }</section>`;
 }
 /** Dialog to pick the inclusive UTC date range for sending readings to Health again. */
 function healthResendDialog(user: Row, csrf: string, t: Translate): string {
@@ -479,7 +487,7 @@ export function healthResyncReview(r: {
 }): string {
   const t = translator(r.language);
   const T = (key: MessageKey) => e(t(key));
-  const back = `/users/${e(r.user.id)}/readings`;
+  const back = `/readings?user=${e(r.user.id)}`;
   return `<section><h1>${T("health.confirmTitle")}</h1>
     <p>${e(
       t(
@@ -536,7 +544,7 @@ export function historyImportReview(r: {
 }): string {
   const t = translator(r.language);
   const T = (key: MessageKey) => e(t(key));
-  const back = `/users/${e(r.user.id)}/readings`;
+  const back = `/readings?user=${e(r.user.id)}`;
   const weighIns = r.fresh.filter((g) =>
     g.measures.some((m) => m.type === 1),
   ).length;

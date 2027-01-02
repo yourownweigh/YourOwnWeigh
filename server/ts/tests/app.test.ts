@@ -364,7 +364,7 @@ test("one TypeScript app serves dashboard, readings API and scale sync with SQLi
       200,
     );
     assert.doesNotMatch(await (await request("/")).text(), /Health Sync/);
-    for (const path of ["/readings", "/users/1/readings"]) {
+    for (const path of ["/readings", "/readings?user=1"]) {
       const page = await (await request(path)).text();
       assert.match(page, /<span class="badge">Acknowledged<\/span>/);
       assert.match(page, /<time class="hint" datetime="\d{4}-\d\d-\d\dT/);
@@ -374,7 +374,7 @@ test("one TypeScript app serves dashboard, readings API and scale sync with SQLi
     await env.DB.prepare(
       "INSERT INTO scales(label,model,mac,secret) VALUES('Guest','WBS03','020000000009','0123456789abcdef')",
     ).run();
-    for (const path of ["/readings", "/users/1/readings"])
+    for (const path of ["/readings", "/readings?user=1"])
       assert.match(await (await request(path)).text(), /<th>Scale<\/th>/);
     await env.DB.prepare("DELETE FROM scales WHERE mac='020000000009'").run();
     const afterAck = (await (

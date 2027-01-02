@@ -90,7 +90,6 @@ import {
   readingsPage,
   setupPage,
   severalScales,
-  userReadingsPage,
   historyImportReview,
   healthResyncReview,
   usersPage,
@@ -845,6 +844,18 @@ function isoDateSeconds(value: string): number | null {
     ? Math.floor(date.valueOf() / 1000)
     : null;
 }
+/** Readings page cursor token, matching the Readings API's `time:id` format. */
+function readingCursor(value: string | null): { time: number; id: number } | null {
+  if (!value) return null;
+  const match = /^(\d+):(\d+)$/.exec(value);
+  if (!match) return null;
+  const time = Number(match[1]),
+    id = Number(match[2]);
+  return Number.isSafeInteger(time) && Number.isSafeInteger(id)
+    ? { time, id }
+    : null;
+}
+const READINGS_PAGE_SIZE = 10;
 function safeError(error: unknown): string {
   return error instanceof Error
     ? error.message.slice(0, 180)
@@ -2637,7 +2648,7 @@ export async function handleApp(
     const userId = Number(historyImport[1]);
     // An account that may not see the person gets its errors on the dashboard.
     const back = canSeeUser(account, userId)
-      ? `/users/${userId}/readings`
+      ? `/readings?user=${userId}`
       : "/";
     try {
       const user = await one(
@@ -2744,7 +2755,7 @@ export async function handleApp(
       return new Response("Invalid CSRF token", { status: 403 });
     const userId = Number(healthResend[1]);
     const back = canSeeUser(account, userId)
-      ? `/users/${userId}/readings`
+      ? `/readings?user=${userId}`
       : "/";
     try {
       const user = await one(
@@ -3020,44 +3031,122 @@ export async function handleApp(
     );
   }
   if (path === "/readings") {
-    const metrics = await observedMetrics(
-      db,
-      account.all ? undefined : { userIds: account.userIds, unassigned: true },
-    );
-    const metric =
-      metrics.find((m) => m.type === Number(url.searchParams.get("metric")))
-        ?.type ?? 1;
     const users = await rows(
       db,
       `SELECT id,name,active FROM users WHERE 1=1${isAdmin ? "" : userScope(account, "id")} ORDER BY name,id`,
     );
-    const readings = await rows(
+    const userParam = url.searchParams.get("user");
+    let selectedUser: Row | null = null;
+    if (userParam) {
+      selectedUser = users.find((u) => String(u.id) === userParam) ?? null;
+      if (!selectedUser) return new Response("Not Found", { status: 404 });
+    }
+    const metrics = selectedUser
+      ? await observedMetrics(db, selectedUser.id)
+      : await observedMetrics(
+          db,
+          account.all
+            ? undefined
+            : { userIds: account.userIds, unassigned: true },
+        );
+    const metric =
+      metrics.find((m) => m.type === Number(url.searchParams.get("metric")))
+        ?.type ?? 1;
+    // Filter on the person, or on everything the account may see.
+    const baseWhere = [readingHasMetricSql(metric)];
+    const baseBinds: Array<string | number> = metric === 1 ? [] : [metric];
+    if (selectedUser) {
+      baseWhere.push("r.user_id=?");
+      baseBinds.push(selectedUser.id);
+    } else if (!account.all) {
+      baseWhere.push(
+        account.userIds.length
+          ? `(r.user_id IS NULL OR r.user_id IN (${account.userIds.map(Number).join(",")}))`
+          : "0",
+      );
+    }
+    // The cursor tokens match the Readings API: ordering time and row ID.
+    const older = readingCursor(url.searchParams.get("cursor"));
+    const newer = readingCursor(url.searchParams.get("newer"));
+    const where = [...baseWhere];
+    const binds = [...baseBinds];
+    let order = readingOrder;
+    if (older) {
+      where.push(
+        `(${readingTime}< ? OR (${readingTime}=? AND r.id<?))`,
+      );
+      binds.push(older.time, older.time, older.id);
+    } else if (newer) {
+      where.push(
+        `(${readingTime}>? OR (${readingTime}=? AND r.id>?))`,
+      );
+      binds.push(newer.time, newer.time, newer.id);
+      order = `${readingTime} ASC,r.id ASC`;
+    }
+    const fetched = await rows(
       db,
       `SELECT r.*,s.label AS scale_label,u.name AS user_name,
       ${HEALTH_SYNC_RECEIPTS_SQL} FROM readings r JOIN scales s ON s.id=r.scale_id
       LEFT JOIN users u ON u.id=r.user_id
-      WHERE ${readingHasMetricSql(metric)}${account.all ? "" : account.userIds.length ? ` AND (r.user_id IS NULL OR r.user_id IN (${account.userIds.map(Number).join(",")}))` : " AND 0"}
-      ORDER BY ${readingOrder} LIMIT 10`,
-      ...(metric === 1 ? [] : [metric]),
+      WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ${READINGS_PAGE_SIZE}`,
+      ...binds,
     );
+    const readings = newer ? [...fetched].reverse() : fetched;
+    const orderTimeOf = (r: Row) =>
+      Number(r.time_quality === "trusted" ? r.meastime : r.first_received_at);
+    const pageToken = (r: Row) => `${orderTimeOf(r)}:${r.id}`;
+    const existsBeyond = (operator: "<" | ">", row: Row) =>
+      one(
+        db,
+        `SELECT 1 AS found FROM readings r JOIN scales s ON s.id=r.scale_id
+         WHERE ${baseWhere.join(" AND ")} AND (${readingTime} ${operator} ? OR (${readingTime}=? AND r.id ${operator} ?)) LIMIT 1`,
+        ...baseBinds,
+        orderTimeOf(row),
+        orderTimeOf(row),
+        row.id,
+      );
+    const first = readings[0],
+      last = readings.at(-1);
+    const hasNewer = first ? !!(await existsBeyond(">", first)) : false;
+    const hasOlder = last ? !!(await existsBeyond("<", last)) : false;
+    const pageUrl = (key: "newer" | "cursor", row: Row) => {
+      const query = new URLSearchParams({ metric: String(metric) });
+      if (selectedUser) query.set("user", String(selectedUser.id));
+      query.set(key, pageToken(row));
+      return `/readings?${query}`;
+    };
+    const unit = (await setting(db, "display_weight_unit")) ?? "kg";
+    const healthReceipts = selectedUser
+      ? await usesHealthSync(db, selectedUser.id)
+      : false;
     return page(
       t("nav.readings"),
       readingsPage(
         readings,
         users,
-        (await setting(db, "display_weight_unit")) ?? "kg",
+        unit,
         csrf,
         metrics,
         metric,
         language,
         severalScales(await scaleCount(db)),
         isAdmin,
-        (
-          await one<{ count: number }>(
-            db,
-            `SELECT COUNT(*) AS count FROM users WHERE 1=1${userScope(account, "id")}`,
-          )
-        )?.count ?? 0,
+        users.length,
+        {
+          selectedUser,
+          paging: {
+            newerUrl: hasNewer && first ? pageUrl("newer", first) : undefined,
+            olderUrl: hasOlder && last ? pageUrl("cursor", last) : undefined,
+          },
+          historyImport: selectedUser
+            ? {
+                csrf,
+                scales: await historyImportScales(db, selectedUser.id),
+                healthSync: healthReceipts,
+              }
+            : undefined,
+          healthReset: { csrf, hasReceipts: healthReceipts },
+        },
       ),
       "/readings",
     );
@@ -3065,41 +3154,13 @@ export async function handleApp(
   const userReadings = /^\/users\/(\d+)\/readings$/.exec(path);
   if (userReadings) {
     const id = Number(userReadings[1]);
-    const user = await one(db, "SELECT * FROM users WHERE id=?", id);
+    const user = await one(db, "SELECT id FROM users WHERE id=?", id);
     if (!user || !canSeeUser(account, id))
       return new Response("Not Found", { status: 404 });
-    const metrics = await observedMetrics(db, id);
-    const metric =
-      metrics.find((m) => m.type === Number(url.searchParams.get("metric")))
-        ?.type ?? 1;
-    const readings = await rows(
-      db,
-      `SELECT r.*,s.label AS scale_label,${HEALTH_SYNC_RECEIPTS_SQL}
-      FROM readings r JOIN scales s ON s.id=r.scale_id
-      WHERE r.user_id=? AND ${readingHasMetricSql(metric)} ORDER BY ${readingOrder}`,
-      id,
-      ...(metric === 1 ? [] : [metric]),
-    );
-    const healthReceipts = await usesHealthSync(db, id);
-    return page(
-      t("userReadings.title", { name: String(user.name) }),
-      userReadingsPage(
-        user,
-        readings,
-        (await setting(db, "display_weight_unit")) ?? "kg",
-        metrics,
-        metric,
-        language,
-        severalScales(await scaleCount(db)),
-        {
-          csrf,
-          scales: await historyImportScales(db, id),
-          healthSync: healthReceipts,
-        },
-        { csrf, hasReceipts: healthReceipts },
-      ),
-      "/readings",
-    );
+    const query = new URLSearchParams({ user: String(id) });
+    const metric = url.searchParams.get("metric");
+    if (metric) query.set("metric", metric);
+    return go(`/readings?${query}`);
   }
   if (path === "/firmware") {
     return page(

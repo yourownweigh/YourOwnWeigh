@@ -281,7 +281,7 @@ test("a reviewed import adds the history once and counts it as synced", async ()
   const h = await household();
   try {
     const admin = await signIn(h.env);
-    const page = await (await admin.call("/users/1/readings")).text();
+    const page = await (await admin.call("/readings?user=1")).text();
     assert.match(page, /data-open-dialog="history-import-dialog"/);
     assert.match(page, /action="\/users\/1\/import"/);
     assert.doesNotMatch(page, /name="health_sync"/);
@@ -294,7 +294,7 @@ test("a reviewed import adds the history once and counts it as synced", async ()
     const review = await admin.post(
       "/users/1/import",
       { zone: "Europe/Berlin", files },
-      "/users/1/readings",
+      "/readings?user=1",
     );
     assert.equal(review.status, 200);
     const html = await review.text();
@@ -318,7 +318,7 @@ test("a reviewed import adds the history once and counts it as synced", async ()
     const done = await admin.post(
       "/users/1/import/confirm",
       { import_id: importId(html)! },
-      "/users/1/readings",
+      "/readings?user=1",
     );
     assert.match(location(done), /Imported 3 readings/);
     const stored = await h.db
@@ -382,7 +382,7 @@ test("a reviewed import adds the history once and counts it as synced", async ()
         await admin.post(
           "/users/1/import/confirm",
           { import_id: importId(html)! },
-          "/users/1/readings",
+          "/readings?user=1",
         ),
       ),
       /preview has expired/,
@@ -400,7 +400,7 @@ test("a reviewed import adds the history once and counts it as synced", async ()
           ]),
         ],
       },
-      "/users/1/readings",
+      "/readings?user=1",
     );
     const repeat = await again.text();
     assert.match(repeat, /Already in YourOwnWeigh<\/dt><dd>3</);
@@ -430,7 +430,7 @@ test("an earlier reading of the same weigh-in is not imported twice", async () =
       await admin.post(
         "/users/1/import",
         { zone: "Europe/Berlin", files: [csv("weight.csv", WEIGHT)] },
-        "/users/1/readings",
+        "/readings?user=1",
       )
     ).text();
     assert.match(html, /New weigh-ins<\/dt><dd>1</);
@@ -455,7 +455,7 @@ test("Apple Health users choose whether the history is sent", async () => {
       .run();
     const admin = await signIn(h.env);
     assert.match(
-      await (await admin.call("/users/1/readings")).text(),
+      await (await admin.call("/readings?user=1")).text(),
       /name="health_sync"/,
     );
     const html = await (
@@ -466,14 +466,14 @@ test("Apple Health users choose whether the history is sent", async () => {
           health_sync: "1",
           files: [csv("weight.csv", WEIGHT)],
         },
-        "/users/1/readings",
+        "/readings?user=1",
       )
     ).text();
     assert.match(html, /Offered to Apple Health with the next sync/);
     await admin.post(
       "/users/1/import/confirm",
       { import_id: importId(html)! },
-      "/users/1/readings",
+      "/readings?user=1",
     );
     assert.equal(
       (
@@ -507,13 +507,13 @@ test("an account imports only for its own people", async () => {
     const own = await jane.post(
       "/users/1/import",
       { zone: "UTC", files },
-      "/users/1/readings",
+      "/readings?user=1",
     );
     assert.equal(own.status, 200);
     const other = await jane.post(
       "/users/2/import",
       { zone: "UTC", files },
-      "/users/1/readings",
+      "/readings?user=1",
     );
     assert.match(location(other), /^\/\?.*Unknown user/);
     assert.match(
@@ -521,7 +521,7 @@ test("an account imports only for its own people", async () => {
         await jane.post(
           "/users/1/import",
           { zone: "Mars/Olympus", files },
-          "/users/1/readings",
+          "/readings?user=1",
         ),
       ),
       /Unknown time zone/,
