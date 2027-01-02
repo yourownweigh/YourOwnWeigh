@@ -60,14 +60,14 @@ All Python commands support `--help`. The table lists the supported model, purpo
 | `rescue_wbs06_ble_from_fw0.py` | WBS06 stock 1181; narrow radio resource bridge | `python3 tools/rescue_wbs06_ble_from_fw0.py PORT`; preflight only unless `--execute`; see below |
 | `wbs06_flash.py` | WBS06 internal library | Shared validated command/read/page-program helpers; no CLI or erase operation |
 | `watch_wbs06_server_audit.py` | Local TypeScript/SQLite server | `python3 tools/watch_wbs06_server_audit.py --help`; read-only audit follower; not a remote D1 client |
-| `check_worker_scale_api.py` | Both models’ protocols against local Worker dummy database | `python3 tools/check_worker_scale_api.py --url http://127.0.0.1:8788`; creates dummy sessions/readings; rejects non-loopback hosts |
-| `check_offline.sh` | Both models; offline regression | `YOW_PYTHON=.venv/bin/python sh tools/check_offline.sh`; no network/hardware/deployment |
-| `setup_local.mjs` | Both models; local app and Caddy config | `npm run setup:local -- --scale-host YOUR_MAC_LAN_IP`; starts local server, writes ignored configuration; never invokes sudo |
-| `setup_cloudflare.mjs` | Both models; deployment wrapper | `npm run setup:cloudflare -- --name NAME --deploy`; creates/reuses D1 and deploys; `--dry-run` bundles locally only |
+| `check_worker_scale_api.py` | WBS06 and WS-30 protocols against local Worker dummy database | `python3 tools/check_worker_scale_api.py --url http://127.0.0.1:8788`; creates dummy sessions/readings; rejects non-loopback hosts |
+| `check_offline.sh` | Model-neutral; offline regression | `YOW_PYTHON=.venv/bin/python sh tools/check_offline.sh`; no network/hardware/deployment |
+| `setup_local.mjs` | Model-neutral; local app and Caddy config | `npm run setup:local -- --scale-host YOUR_MAC_LAN_IP`; starts local server, writes ignored configuration; never invokes sudo |
+| `setup_cloudflare.mjs` | Model-neutral; deployment wrapper | `npm run setup:cloudflare -- --name NAME --deploy`; creates/reuses D1 and deploys; `--dry-run` bundles locally only |
 | `prepare_assets.mjs` | Static Apple Health download | `npm run assets:prepare`; copies the already signed placeholder Shortcut into ignored deployment assets |
-| `check_bridge_integration.mjs` | Both models; real sockets, simulated hardware | See its header and CONTRIBUTING; requires a disposable loopback database and changes synthetic test data only |
+| `check_bridge_integration.mjs` | WBS06 and WS-30; real sockets, simulated hardware | See its header and CONTRIBUTING; requires a disposable loopback database and changes synthetic test data only |
 | `check_backup_integration.mjs` | Household backup HTTP flow | `YOW_TEST_URL=http://127.0.0.1:8099 node tools/check_backup_integration.mjs`; uses the synthetic test account and mutates a disposable loopback database only |
-| `package_firmware.py` | Both models; maintainer recipe packager | `python3 tools/package_firmware.py --help`; consumes exact local source/output images and emits bounded original changes; no hardware |
+| `package_firmware.py` | WBS06, WBS03, WBS02 and WBS13; maintainer recipe packager | `python3 tools/package_firmware.py --help`; consumes exact local source/output images and emits bounded original changes; no hardware |
 | `wbs06_credentials.py` | WBS06 v1181 library | Local UART-probe decoding used by the secret dumper; requires exact stock image, no network or CLI |
 
 ## Firmware Backups

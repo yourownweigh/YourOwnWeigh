@@ -10,10 +10,10 @@ transport; daily Wi-Fi sync runs on the scale without the bridge computer.
 ## Connect And Configure
 
 1. Install the bridge and run it in Terminal without `--simulate`, optionally with `--log-file local/captures/bridge-live.log`. Quit other Bluetooth setup apps and grant Bluetooth access to Terminal.
-2. Put the scale in setup mode. Scan BLE for WBS06/WBS13 or Classic for WS-30, then Connect. Check the model, MAC, bootloader and running firmware. Unsupported models must not allow device-changing commands.
+2. Put the scale in setup mode. Scan BLE for a BLE model (WBS06, WBS13, WBS05, WBS05S, WBS04) or Classic for a classic model (WS-30, WS-50), then Connect. Check the model, MAC, bootloader and running firmware. Unsupported models must not allow device-changing commands.
 3. Read the server and SSID. Refresh the browser and reconnect the scale; controls must follow the current connection and reject stale commands.
 4. Use Complete Setup without changing settings. Check that the scale leaves setup normally.
-5. Import the device and selected users. Existing numeric user IDs must not create duplicates or overwrite local edits. WBS06 applies its imported settings automatically; WS-30 preserves its on-scale roster. For WBS13, choose existing YOW users in Scales → Edit Settings → Users On This Scale; its next Wi-Fi session replaces the on-scale roster with that selection.
+5. Import the device and selected users. Existing numeric user IDs must not create duplicates or overwrite local edits. WBS06 applies its imported settings automatically; classic models preserve their on-scale roster. For local-roster models (WBS13, WBS05, WBS05S), choose existing YOW users in Scales → Edit Settings → Users On This Scale; the next Wi-Fi session replaces the on-scale roster with that selection.
 6. Save the intended hostname/transport, connect Wi-Fi and set the timezone. Complete setup and confirm server contact. Weigh once and check the stored value, user and timestamp.
 
 ## Firmware Update

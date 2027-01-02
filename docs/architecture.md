@@ -4,7 +4,7 @@
 flowchart LR
   Browser[Web Browser] <-->|HTTPS + WebSocket| App[TypeScript App]
   Bridge[Python Bridge on Mac or Linux] <-->|Outbound WSS| App
-  Bridge <-->|BLE or RFCOMM| Scale[WBS06 or WS-30]
+  Bridge <-->|BLE or RFCOMM| Scale[Supported scales]
   Scale -->|Wi-Fi HTTP / HTTPS| App
   App --> DB[(SQLite or D1)]
   App -->|One-time verified HTTPS migration| Vendor[scalews.withings.net]

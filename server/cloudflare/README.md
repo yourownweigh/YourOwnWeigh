@@ -14,7 +14,7 @@ The wrapper uses the pinned Wrangler in this repository. It finds or creates `<n
 
 Deployment state is in ignored `local/deployment/<name>/`. Rerun the same command after interruptions or for updates. It reuses that D1 database and token; it does not delete or recreate data. Back up through Admin → Export Database before updating an existing household. A differently named deployment is a separate installation. If login or deployment fails, resolve the Wrangler error and rerun; do not create a second database to work around it.
 
-The full hostname must fit **48 ASCII bytes for WBS06 / 59 for WS-30**. A long account subdomain may require a custom domain even with a short Worker name. WS-30 calls HTTP port 80: do not install an edge-level redirect, Access login or challenge in front of the scale endpoints. The app accepts HTTP only on scale routes and requires HTTPS for administration, Sync and bridge traffic.
+The full hostname must fit the scale's firmware limit: **48 ASCII bytes for WBS06/WBS13/WBS04 and 59 for WS-30/WS-50**. A long account subdomain may require a custom domain even with a short Worker name. WS-30 calls HTTP port 80: do not install an edge-level redirect, Access login or challenge in front of the scale endpoints. The app accepts HTTP only on scale routes and requires HTTPS for administration, Sync and bridge traffic.
 
 ## Manual Configuration
 

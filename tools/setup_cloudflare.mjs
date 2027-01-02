@@ -1,4 +1,4 @@
-/** Household Cloudflare setup/update wrapper (both supported scale models).
+/** Household Cloudflare setup/update wrapper (all supported scale models).
  * npm run setup:cloudflare -- --name my-scales --deploy
  * --dry-run bundles locally using a placeholder D1 ID; creates no cloud resources.
  * Local state makes interrupted deployments retryable. Never writes secrets to
