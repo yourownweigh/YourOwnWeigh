@@ -258,18 +258,24 @@ function readingTime(row: Row, language: Language = "en"): string {
   const trusted = row.time_quality === "trusted";
   return `${timeLabel(trusted ? row.meastime : row.first_received_at, language)}${trusted ? "" : `<span class="hint">${e(translator(language)("reading.receivedTime"))}</span>`}`;
 }
+/** Per-metric Health receipts of a reading; unreadable receipts count as none. */
+function healthSyncReceipts(row: Row): Record<string, unknown> {
+  try {
+    return JSON.parse(row.health_sync_receipts ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+function hasHealthSyncReceipts(row: Row): boolean {
+  return Object.keys(healthSyncReceipts(row)).length > 0;
+}
 /** One line per health-sync metric the reading holds (weight, BMI, body fat,
  * fat-free mass), each acknowledged with its time or not acknowledged. */
 function healthSyncStatus(row: Row, language: Language = "en"): string {
   const t = translator(language);
   if (!row.user_id || row.weight_value == null)
     return '<span class="muted">—</span>';
-  let receipts: Record<string, unknown> = {};
-  try {
-    receipts = JSON.parse(row.health_sync_receipts ?? "{}") ?? {};
-  } catch {
-    /* Treat unreadable receipts as none. */
-  }
+  const receipts = healthSyncReceipts(row);
   return Object.keys(healthSyncValues(row, row.user_height_cm))
     .map((key) => {
       const label = e(t(`metric.${key}` as MessageKey));
@@ -414,26 +420,85 @@ export function userReadingsPage(
   language: Language = "en",
   showScale = true,
   historyImport?: { csrf: string; scales: Row[]; healthSync: boolean },
+  healthReset?: { csrf: string; hasReceipts: boolean },
 ): string {
   const t = translator(language);
   const T = (key: MessageKey) => e(t(key));
   const title = e(t("userReadings.title", { name: String(user.name ?? "") }));
   const importing = historyImport?.scales.length ? historyImport : null;
-  return `<section><a href="/">${T("userReadings.back")}</a>${
+  const resending = healthReset?.hasReceipts ? healthReset : null;
+  const actions = [
+    resending
+      ? `<button type="button" class="secondary" data-open-dialog="health-resend-dialog">${T("health.sendRange")}</button>`
+      : "",
     importing
-      ? `<div class="page-heading"><h1>${title}</h1><div class="actions"><button type="button" class="secondary" data-open-dialog="history-import-dialog">${T("import.button")}</button></div></div>${historyImportDialog(user, importing, t)}`
+      ? `<button type="button" class="secondary" data-open-dialog="history-import-dialog">${T("import.button")}</button>`
+      : "",
+  ].join("");
+  const resendButton = (r: Row) =>
+    resending && metric === 1 && hasHealthSyncReceipts(r)
+      ? `<form class="inline-form" action="/users/${e(user.id)}/health-sync/reset" method="post">${hidden(resending.csrf)}<input type="hidden" name="reading_id" value="${e(r.id)}"><button class="secondary">${T("health.sendAgain")}</button></form>`
+      : "";
+  return `<section><a href="/">${T("userReadings.back")}</a>${
+    actions || importing
+      ? `<div class="page-heading"><h1>${title}</h1>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`
       : `<h1>${title}</h1>`
+  }${resending ? healthResendDialog(user, resending.csrf, t) : ""}${
+    importing ? historyImportDialog(user, importing, t) : ""
   }${metricPicker(metrics, metric, "metric", {}, t)}
     ${
       readings.length
         ? `<div class="wide"><table><thead><tr><th>${T("dashboard.when")}</th><th>${e(metricTitle(metric, t))}</th>${showScale ? `<th>${T("dashboard.scale")}</th>` : ""}<th>${T("userReadings.attribution")}</th>${metric === 1 ? `<th>${T("readings.healthSync")}</th>` : ""}</tr></thead><tbody>${readings
-            .map(
-              (r) =>
-                `<tr><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${e(attributionLabel(r.attribution, t))}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}</td>` : ""}</tr>`,
-            )
+            .map((r) => {
+              const resend = resendButton(r);
+              return `<tr><td>${readingTime(r, language)}</td><td>${metricLabel(r, metric, unit, language)}</td>${showScale ? `<td>${e(r.scale_label)}</td>` : ""}<td>${e(attributionLabel(r.attribution, t))}</td>${metric === 1 ? `<td>${healthSyncStatus(r, language)}${resend ? `<div class="actions">${resend}</div>` : ""}</td>` : ""}</tr>`;
+            })
             .join("")}</tbody></table></div>`
         : `<p class="empty">${T("userReadings.none")}</p>`
     }</section>`;
+}
+/** Dialog to pick the inclusive UTC date range for sending readings to Health again. */
+function healthResendDialog(user: Row, csrf: string, t: Translate): string {
+  const T = (key: MessageKey) => e(t(key));
+  return `<dialog id="health-resend-dialog"><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${T("health.resendTitle")}</h2><p>${T("health.resendIntro")}</p>
+    <form action="/users/${e(user.id)}/health-sync/reset" method="post">${hidden(csrf)}
+    <label>${T("health.from")}<input type="date" name="from" required></label>
+    <label>${T("health.to")}<input type="date" name="to" required></label>
+    <p class="hint">${T("health.dateRangeHint")}</p>
+    <div class="dialog-actions"><button>${T("health.review")}</button><button class="secondary" type="button" data-close-dialog>${T("common.cancel")}</button></div>
+    </form></dialog>`;
+}
+/** Confirmation before clearing Health receipts so the Shortcut offers readings again. */
+export function healthResyncReview(r: {
+  user: Row;
+  csrf: string;
+  count: number;
+  readingId: number | null;
+  range: { from: string; to: string } | null;
+  language: Language;
+}): string {
+  const t = translator(r.language);
+  const T = (key: MessageKey) => e(t(key));
+  const back = `/users/${e(r.user.id)}/readings`;
+  return `<section><h1>${T("health.confirmTitle")}</h1>
+    <p>${e(
+      t(
+        r.count === 1 ? "health.confirmCountOne" : "health.confirmCount",
+        { count: String(r.count) },
+      ),
+    )}</p>
+    <p class="notice" role="alert">${T("health.confirmDeleteFirst")}</p>
+    <p class="hint">${T("health.confirmLargeRange")}</p>
+    ${r.range ? `<dl><dt>${T("health.range")}</dt><dd>${e(r.range.from)} – ${e(r.range.to)}</dd></dl>` : ""}
+    <form action="/users/${e(r.user.id)}/health-sync/reset" method="post">${hidden(r.csrf)}
+    ${
+      r.readingId !== null
+        ? `<input type="hidden" name="reading_id" value="${e(r.readingId)}">`
+        : `<input type="hidden" name="from" value="${e(r.range?.from ?? "")}"><input type="hidden" name="to" value="${e(r.range?.to ?? "")}">`
+    }
+    <input type="hidden" name="confirm" value="1">
+    <div class="dialog-actions"><button>${T("health.confirm")}</button><a href="${back}">${T("common.cancel")}</a></div>
+    </form></section>`;
 }
 /** Upload a Withings data export for one person; the next page previews it. */
 function historyImportDialog(
