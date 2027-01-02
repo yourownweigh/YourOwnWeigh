@@ -85,6 +85,56 @@ class FirmwareProbeTests(unittest.TestCase):
         self.assertEqual(real_client.query, "appliver=1311&appname=WBS13&apppfm=device")
         self.assertEqual(probe.lookup(args, SECRET, client), {"offered": False})
 
+    def test_wbs08_uses_wbs13_wire_profile_on_its_factory_host(self):
+        args = probe.parse_args(["--model", "WBS08", "--mac", "02-00-00-00-00-01", "--mfgid", "0x012345"])
+        log = []
+        client = probe.WithingsClient(args, report=log.append)
+        client.opener = Mock()
+        client.opener.open.side_effect = [
+            response({"status": 0, "body": {"once": "test-challenge"}}),
+            response({"status": 0, "body": {
+                "sessionid": "private-session", "sp": {"users": ["private-user"]},
+                "syp": {"blc": URL, "sha1": SHA1},
+            }}),
+        ]
+        result = probe.lookup(args, SECRET, client)
+        self.assertEqual(result, {"offered": True, "url": URL, "sha1": SHA1.lower()})
+        once, session = [call.args[0] for call in client.opener.open.call_args_list]
+        self.assertEqual(once.full_url, "https://wbs08-ws.withings.net/once?appliver=1311&appname=WBS08&apppfm=device")
+        self.assertEqual(session.full_url, "https://wbs08-ws.withings.net/session?appliver=1311&appname=WBS08&apppfm=device")
+        fields = urllib.parse.parse_qs(session.data.decode())
+        self.assertEqual(fields["duration"], ["300"])
+        self.assertEqual(fields["trigger"], ["weather"])
+        self.assertEqual(fields["mfgid"], ["74565"])
+        self.assertEqual(fields["currentfw"], ["1311"])
+        self.assertNotIn("httpslink", fields)
+        self.assertNotIn("final", fields)
+        self.assertEqual(log, ["/once: HTTP 200, Withings status 0", "/session: HTTP 200, Withings status 0"])
+
+    def test_wbs08_requires_mfgid(self):
+        with self.assertRaisesRegex(SystemExit, "2"):
+            probe.parse_args(["--model", "WBS08", "--mac", MAC])
+
+    def test_wbs08_default_host_is_wbs08_factory_host(self):
+        args = probe.parse_args(["--model", "WBS08", "--mac", MAC, "--mfgid", "0"])
+        self.assertEqual(args.host, "wbs08-ws.withings.net")
+
+    def test_legacy_models_keep_default_host(self):
+        for model, extra in (("WBS03", []), ("WBS06", []), ("WBS13", ["--mfgid", "0"])):
+            with self.subTest(model=model):
+                args = probe.parse_args(["--model", model, "--mac", MAC, *extra])
+                self.assertEqual(args.host, "scalews.withings.net")
+
+    def test_insecure_flag_disables_certificate_verification(self):
+        args = probe.parse_args(["--model", "WBS08", "--mac", MAC, "--mfgid", "0", "--insecure"])
+        with patch.object(probe.ssl, "create_default_context") as create, \
+                patch.object(probe.urllib.request, "HTTPSHandler") as handler, \
+                patch.object(probe.urllib.request, "build_opener"):
+            probe.WithingsClient(args)
+            context = create.return_value
+            self.assertFalse(context.check_hostname)
+            self.assertEqual(context.verify_mode, ssl.CERT_NONE)
+
     def test_ws30_uses_wbs03_query_and_stock_version(self):
         args = arguments("--model", "WBS03")
         client = probe.WithingsClient(args, report=lambda _: None)

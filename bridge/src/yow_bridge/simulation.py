@@ -38,6 +38,8 @@ _SIM_PROFILE = {
     # progression; install() flips it to the YOW owner version.
     "WBS04": dict(firmware=2231),
     "WBS02": dict(firmware=1721),
+    # Detection only: no reviewed firmware, so probe reports it identity-only.
+    "WBS08": dict(firmware=3201),
 }
 
 

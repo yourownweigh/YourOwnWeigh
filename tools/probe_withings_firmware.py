@@ -2,9 +2,11 @@
 """Check a Withings firmware offer using a scale's MAC and raw session secret.
 
 WS-30/WBS03 and WBS06 use the existing vendor lookup form with their respective
-model names and stock versions (921 and 1181). WBS13 uses the form traced in v1311.
-WBS13 requires its factory hostname, model CA and device client certificate/key;
-this profile has been verified against a factory-new v1311 unit.
+model names and stock versions (921 and 1181). WBS13 and WBS08 use the form
+traced in v1311. WBS13 requires its factory hostname, model CA and device
+client certificate/key; this profile has been verified against a factory-new
+v1311 unit. WBS08 sends the same WBS13-form request against its own factory
+hostname.
 This is a standalone developer tool, not a Bluetooth connection or a firmware
 downloader.
 
@@ -34,7 +36,13 @@ import urllib.request
 
 
 DEFAULT_HOST = "scalews.withings.net"
-STOCK_VERSIONS = {"WBS03": 921, "WBS06": 1181, "WBS13": 1311}
+STOCK_VERSIONS = {"WBS03": 921, "WBS06": 1181, "WBS13": 1311, "WBS08": 1311}
+# Device families observed to require their own factory host instead of
+# DEFAULT_HOST, keyed by the actual device model (not the --model request
+# profile it sends). WBS08 uses the WBS13 request form but this host; seen
+# in a TLS handshake capture against a real unit and confirmed end to end
+# with a successful /session firmware offer.
+FACTORY_HOSTS = {"WBS08": "wbs08-ws.withings.net"}
 MAX_RESPONSE = 2_000_000
 
 
@@ -94,6 +102,11 @@ def session_fields(args: argparse.Namespace, secret: str, nonce: str) -> dict:
 class WithingsClient:
     def __init__(self, args: argparse.Namespace, report=print):
         context = ssl.create_default_context(cafile=args.ca_file)
+        if args.insecure:
+            # Accepts any server: whoever is on the path can read the request
+            # and forge the offer. check_hostname must be cleared first.
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
         if args.client_cert:
             context.load_cert_chain(args.client_cert, args.client_key)
         self.opener = urllib.request.build_opener(
@@ -195,23 +208,25 @@ def parse_args(argv=None) -> argparse.Namespace:
     secrets = parser.add_mutually_exclusive_group()
     secrets.add_argument("--secret", help="raw 16-hex session secret; otherwise prompted without echo")
     secrets.add_argument("--secret-env", help="read the secret from this environment variable instead")
-    parser.add_argument("--current-fw", type=integer, help="reported version (defaults: WBS03 921, WBS06 1181, WBS13 1311)")
-    parser.add_argument("--mfgid", type=integer, help="manufacturer ID, decimal or 0x-prefixed hex; required for WBS13, otherwise 0")
+    parser.add_argument("--current-fw", type=integer, help="reported version (defaults: WBS03 921, WBS06 1181, WBS08/WBS13 1311)")
+    parser.add_argument("--mfgid", type=integer, help="manufacturer ID, decimal or 0x-prefixed hex; required for WBS08/WBS13, otherwise 0")
     parser.add_argument("--feature-mask", type=integer, default=0, help="reported feature mask (default: 0)")
     parser.add_argument("--battery-level", type=int, default=100, help="battery percentage (default: 100)")
     parser.add_argument("--trademark", type=int, choices=(1, 2), default=1, help="Withings=1, Nokia=2 (default: 1)")
     parser.add_argument("--host", default=DEFAULT_HOST, help=f"HTTPS hostname, no URL/port (default: {DEFAULT_HOST})")
     parser.add_argument("--ca-file", help="optional PEM CA bundle replacing system trust for a factory-host test")
+    parser.add_argument("--insecure", action="store_true", help="do not verify the server certificate or hostname")
     parser.add_argument("--client-cert", help="optional PEM client certificate; requires --client-key")
     parser.add_argument("--client-key", help="optional PEM client private key; requires --client-cert")
     parser.add_argument("--timeout", type=float, default=15, help="socket timeout in seconds (default: 15)")
     args = parser.parse_args(argv)
+    args.host = FACTORY_HOSTS.get(args.model, args.host)
     try:
         args.mac = normalize_mac(args.mac)
     except ValueError as exc:
         parser.error(str(exc))
-    if args.model == "WBS13" and args.mfgid is None:
-        parser.error("WBS13 requires --mfgid from its probe/DBLIB item 0x0B; do not assume zero")
+    if args.model in ("WBS08", "WBS13") and args.mfgid is None:
+        parser.error(f"{args.model} requires --mfgid from its probe/DBLIB item 0x0B; do not assume zero")
     args.mfgid = args.mfgid if args.mfgid is not None else 0
     args.current_fw = args.current_fw if args.current_fw is not None else STOCK_VERSIONS[args.model]
     if not 0 <= args.current_fw <= 65535 or not 0 <= args.mfgid <= 0x7fffffff:
@@ -241,8 +256,10 @@ def main(argv=None) -> int:
             raise ProbeError("use the raw 16-hex session secret, not the 48-hex encoded UART probe value")
         print(f"{args.model}, firmware {args.current_fw}, manufacturer ID {args.mfgid}, feature mask {args.feature_mask}")
         print(f"Checking https://{args.host}")
-        if args.model == "WBS13":
-            print("WBS13 requires its factory host, model CA, and device TLS client certificate/key.")
+        if args.insecure:
+            print("Warning: server certificate is not verified; do not trust the offer on its own.", file=sys.stderr)
+        if args.model in ("WBS08", "WBS13"):
+            print(f"{args.model} requires its factory host, model CA, and device TLS client certificate/key.")
         result = lookup(args, secret, WithingsClient(args))
         if result["offered"]:
             print(f"Firmware URL: {result['url']}")

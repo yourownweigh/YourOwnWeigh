@@ -39,6 +39,7 @@ class BLETests(unittest.IsolatedAsyncioTestCase):
                     ble.WBS05_SERVICE: "WBS05",
                     ble.WBS04_SERVICE: "WBS04",
                     ble.WBS05S_SERVICE: "WBS05S",
+                    ble.WBS08_SERVICE: "WBS08",
                 }[service_uuid])
                 self.assertEqual(transport.max_write, 182)
                 args = client.start_notify.await_args.args
@@ -49,6 +50,11 @@ class BLETests(unittest.IsolatedAsyncioTestCase):
                 client.write_gatt_char.assert_awaited_once_with(characteristic, b"probe", response=True)
                 await transport.disconnect()
                 client.disconnect.assert_awaited_once()
+
+    def test_wbs08_service_is_a_scale_candidate(self):
+        self.assertTrue(ble.scale_candidate(None, [ble.WBS08_SERVICE]))
+        self.assertTrue(ble.scale_candidate("Body Scan", []))
+        self.assertFalse(ble.scale_candidate("Nearby", []))
 
     async def test_characteristic_from_another_service_is_not_accepted(self):
         # A familiar characteristic under an unrelated service is insufficient.

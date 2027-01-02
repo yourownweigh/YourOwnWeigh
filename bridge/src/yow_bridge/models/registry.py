@@ -127,6 +127,23 @@ MODELS: dict[str, ModelSpec] = {
         hostname_limit=59,
         display="Withings WS50",
     ),
+    "WBS08": ModelSpec(
+        # Body Scan: detected on its own identity-only WPP UUID pair
+        # (…-000a-…). No reviewed firmware exists yet, so the empty firmware
+        # tuples leave it identity-only: probe reports WBS08 with OTA and
+        # device-changing commands disabled until a recipe exists.
+        transport="ble",
+        name=re.compile(r"\ABody Scan\Z"),
+        bootloader=12,
+        hardware=0xFFFFFF,
+        require_modern=False,
+        mtu=20,
+        export_format="YOW-BLE-device-v1",
+        owner_firmware=(),
+        known_firmware=(),
+        hostname_limit=48,
+        display="Body Scan",
+    ),
 }
 
 

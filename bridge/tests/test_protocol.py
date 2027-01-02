@@ -606,6 +606,57 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             identity = await transport.session.probe()
         self.assertFalse(identity["supported"])
 
+    async def test_wbs08_is_detected_identity_only_without_firmware(self):
+        # Body Scan/WBS08 answers on its own …-000a-… UUID pair. No reviewed
+        # firmware exists yet, so probe reports the model with writes disabled
+        # while the read-only firmware-offer lookup keeps the secret.
+        transport = MockTransport("WBS06")  # scanner's BLE candidate
+        transport.identity_only = True
+        transport.wpp_profile = "WBS08"
+        frame = probe("WBS06", name="Body Scan", boot=12, firmware=3201)
+        with patch(__name__ + ".probe", return_value=frame):
+            identity = await transport.session.probe()
+        self.assertEqual(identity["model"], "WBS08")
+        self.assertEqual(identity["firmwareVersion"], 3201)
+        self.assertEqual(identity["bootloaderVersion"], 12)
+        self.assertTrue(identity["secretAvailable"])
+        self.assertFalse(identity["supported"])
+        caps = identity["capabilities"]
+        for key in ("ota", "serverRead", "serverWrite", "wifiWrite", "completeSetup"):
+            self.assertFalse(caps[key], key)
+        self.assertEqual(caps["serverTransports"], [])
+        self.assertEqual(caps["hostnameMaxBytes"], 0)
+        self.assertEqual(len(transport.sent), 1)  # Probe only; no MTU request.
+        read_only_packets = list(transport.sent)
+        for operation in (
+            lambda: transport.session.complete_setup(),
+            lambda: transport.session.connect_wifi("Example", "password123"),
+            lambda: transport.session.set_server("scale.example.net", "http"),
+            lambda: transport.session.set_time(1793000000, 3600, 1800000000, 7200),
+            lambda: transport.session.install(bytes(1200), lambda *args: None),
+        ):
+            with self.assertRaises(ProtocolError):
+                await operation()
+        self.assertEqual(transport.sent, read_only_packets)
+        with self.assertRaisesRegex(ProtocolError, "unrecognised"):
+            transport.session.export("Example")
+
+    async def test_wbs08_service_needs_matching_body_scan_identity(self):
+        for options in (
+            dict(name="Body", boot=12, firmware=3201),
+            dict(name="Body Scan", boot=2, firmware=3201),
+            dict(name="Body Scan", boot=12, firmware=3201, hardware=0x123456),
+        ):
+            with self.subTest(**options):
+                transport = MockTransport("WBS06")  # scanner's BLE candidate hint
+                transport.identity_only = True
+                transport.wpp_profile = "WBS08"
+                frame = probe("WBS06", **options)
+                with patch(__name__ + ".probe", return_value=frame):
+                    identity = await transport.session.probe()
+                self.assertNotEqual(identity["model"], "WBS08")
+                self.assertFalse(identity["supported"])
+
     async def test_wbs13_candidate_and_unreviewed_versions_are_distinct(self):
         for version, expected in ((100, True), (101, True), (102, True), (103, True), (104, False), (1312, False)):
             transport = MockTransport("WBS06")

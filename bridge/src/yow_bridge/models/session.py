@@ -159,6 +159,7 @@ class ScaleSession:
         cardio = getattr(self.transport, "wpp_profile", None) == "WBS04"
         body_plus = getattr(self.transport, "wpp_profile", None) == "WBS05"
         body_plus_s = getattr(self.transport, "wpp_profile", None) == "WBS05S"
+        body_scan = getattr(self.transport, "wpp_profile", None) == "WBS08"
         if self.transport_kind != "classic" and modern:
             self.model, self.spec = "WBS13", MODELS["WBS13"]
         if self.transport_kind != "classic" and cardio and name == "Body Cardio" and boot == 12 and identity["hardwareVersion"] == 0xFFFFFF:
@@ -170,6 +171,13 @@ class ScaleSession:
         # join the identity-only allowlist below, so a probed scale is supported.
         if self.transport_kind != "classic" and body_plus_s and name == "Body+" and boot == 8 and identity["hardwareVersion"] == 0xFFFFFF:
             self.model, self.spec = "WBS05S", MODELS["WBS05S"]
+        # Body Scan/WBS08 is detected only for its exact identity and service
+        # pair. It has no reviewed firmware yet, so it stays off the
+        # identity-only support allowlist below: probe reports WBS08 with
+        # writes and OTA disabled, while the read-only firmware-offer lookup
+        # remains available.
+        if self.transport_kind != "classic" and body_scan and name == "Body Scan" and boot == 12 and identity["hardwareVersion"] == 0xFFFFFF:
+            self.model, self.spec = "WBS08", MODELS["WBS08"]
         classic = self.transport_kind == "classic"
         if classic:
             # Normalize the candidate model from the observed probe identity.

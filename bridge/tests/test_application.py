@@ -119,8 +119,8 @@ class Commands(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(identity["model"], model)
                 self.assertRegex(identity["mac"], r"\A[0-9a-f]{12}\Z")
                 # A model with reviewed firmware simulates as flashable; a
-                # model with an empty known_firmware tuple would be identity-only,
-                # with OTA disabled. (Every current registry model is reviewed.)
+                # model with an empty known_firmware tuple (WBS08) is
+                # identity-only, with OTA disabled.
                 reviewed = bool(MODELS[model].known_firmware)
                 self.assertEqual(identity["supported"], reviewed)
                 self.assertEqual(identity["capabilities"]["ota"], reviewed)

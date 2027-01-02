@@ -81,6 +81,8 @@ qualified by that diagnostic harness. See the [v551 investigation](../docs/wbs06
 
 An unrecognised model that speaks the same WPP identity protocol can supply credentials for the web app's read-only Withings firmware-offer lookup. Device-changing commands stay disabled. On macOS, enter the scale's pairing code when prompted; Bluetooth bonding does not register the scale with Withings or complete setup. Other Bluetooth services or probe formats need their own adapter.
 
+Body Scan (WBS08) is detected on its own identity-only WPP service pair. A matching probe reports the model with bootloader 12 and stock firmware 3201. There is no reviewed firmware for it yet, so OTA and device-changing commands stay disabled, while the read-only firmware-offer lookup remains available.
+
 Body Smart/WBS13 supports stock v1311 / bootloader 2 and YOW v100–v103, generating the pinned v103 image. Its factory identity omits the secret; YOW firmware supplies it for device import. On v100–v103, the owner hostname, Wi-Fi settings, clock and explicit Complete Setup commands are available. Live OTA, reconnect/probe, setup, local-user roster adoption, HTTP capture and HTTPS sync to the YOW Cloudflare Worker passed on 31 October 2026, including weight, body composition, heart rate and recovery of queued readings. Use local server users for its roster: Withings import requires a separate client-certificate lookup.
 
 WBS13 v103 adds a native-resolution YOW startup smiley with outward-tilted eyes based on the teal app icon. The v100 live results above remain the protocol baseline; v103 passed offline rendering and firmware checks, and the maintainer confirmed the smiley works on the physical scale on 31 October 2026.

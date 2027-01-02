@@ -17,7 +17,8 @@
           "WBS04",
           "WBS02",
           "WBS05",
-          "WBS05S"
+          "WBS05S",
+          "WBS08"
         ]
       },
       "durationSeconds": {
@@ -161,7 +162,8 @@
           "WBS04",
           "WBS02",
           "WBS05",
-          "WBS05S"
+          "WBS05S",
+          "WBS08"
         ]
       }
     },
@@ -214,7 +216,8 @@
           "WBS04",
           "WBS02",
           "WBS05",
-          "WBS05S"
+          "WBS05S",
+          "WBS08"
         ]
       },
       "size": {
