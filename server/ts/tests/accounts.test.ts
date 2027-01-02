@@ -650,6 +650,61 @@ test("an administrator who narrows their own view only sees the chosen people, y
   }
 });
 
+test("a user account can send its own people's readings to Health again, not another person's", async () => {
+  const h = await household();
+  try {
+    const admin = await adminBrowser(h.env);
+    const created = await admin.post(
+      "/accounts",
+      { username: "jane", password: "jane-password-1", role: "user" },
+      "/admin",
+    );
+    assert.match(location(created), /Account\+created/);
+    await h.db
+      .prepare(
+        "INSERT INTO health_sync_receipts(user_id,reading_id,metric,synced_at) VALUES(1,1,'weight_kg',1),(2,2,'weight_kg',1)",
+      )
+      .run();
+    const jane = browser(h.env);
+    assert.equal(location(await jane.login("jane", "jane-password-1")).startsWith("/?"), true);
+    const page = await (await jane.call("/users/1/readings")).text();
+    assert.match(page, /action="\/users\/1\/health-sync\/reset"/);
+    const preview = await jane.post(
+      "/users/1/health-sync/reset",
+      { reading_id: "1" },
+      "/users/1/readings",
+    );
+    assert.equal(preview.status, 200);
+    assert.match(await preview.text(), /1 reading will be sent to Apple Health again/);
+    const confirm = await jane.post(
+      "/users/1/health-sync/reset",
+      { reading_id: "1", confirm: "1" },
+      "/users/1/readings",
+    );
+    assert.equal(confirm.status, 303);
+    assert.match(location(confirm), /^\/users\/1\/readings/);
+    const receipts = async () =>
+      (
+        await h.db
+          .prepare(
+            "SELECT user_id,reading_id FROM health_sync_receipts ORDER BY user_id,reading_id",
+          )
+          .all<{ user_id: number; reading_id: number }>()
+      ).results.map((r) => ({ ...r }));
+    assert.deepEqual(await receipts(), [{ user_id: 2, reading_id: 2 }]);
+    const foreign = await jane.post(
+      "/users/2/health-sync/reset",
+      { reading_id: "2" },
+      "/users/1/readings",
+    );
+    assert.equal(foreign.status, 303);
+    assert.match(location(foreign), /^\/\?notice=Unknown\+user/);
+    assert.deepEqual(await receipts(), [{ user_id: 2, reading_id: 2 }]);
+  } finally {
+    h.close();
+  }
+});
+
 test("the readings page keeps the person column while a retired person's readings are listed", async () => {
   const h = await household();
   try {

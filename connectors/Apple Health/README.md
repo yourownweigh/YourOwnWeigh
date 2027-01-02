@@ -25,7 +25,9 @@ The fixed starting date is **2026-01-01**. Each run fetches up to 100 unacknowle
 
 Readings imported from a Withings data export count as acknowledged for all four values, because the Withings app has usually written them to Health already. To offer them to the Shortcut instead, tick **Also send to Apple Health** in the import preview.
 
-If a network failure occurs after Health saves a sample but before acknowledgment, retrying may duplicate it. If you see a duplicate, delete it in Health; acknowledged readings cannot be sent again from the web app yet. There is no cross-service atomic transaction or automatic Health deduplication.
+If a network failure occurs after Health saves a sample but before acknowledgment, retrying may duplicate it. If you see a duplicate, delete it in Health, or send it to Health again from the web app. There is no cross-service atomic transaction or automatic Health deduplication.
+
+To make acknowledged readings available to the Shortcut again, use **Send to Health again** next to a reading, or **Send a date range to Health again…** at the top of the person's Readings page (UTC dates, inclusive). All values of a matching reading are cleared together. Delete the old samples in the Health app first, because the Shortcut can only add samples, not replace or delete them. Each Shortcut run handles up to 100 readings, so run it again until everything has been sent.
 
 If the Shortcut reports a response error, check the full HTTPS URL, API password and user identifier. A hostname without `https://`, a login page, a proxy challenge or a non-JSON error cannot be imported. Do not acknowledge a reading by hand to hide an import failure.
 

@@ -92,6 +92,7 @@ import {
   severalScales,
   userReadingsPage,
   historyImportReview,
+  healthResyncReview,
   usersPage,
 } from "./ui.ts";
 
@@ -833,8 +834,17 @@ function dateAge(value: string): number {
     Math.round(((Date.now() - date.valueOf()) / 86400000 / 365.2425) * 10) / 10
   );
 }
-const readingOrder =
-  "CASE WHEN r.time_quality='trusted' THEN r.meastime ELSE r.first_received_at END DESC,r.id DESC";
+const readingTime =
+  "CASE WHEN r.time_quality='trusted' THEN r.meastime ELSE r.first_received_at END";
+const readingOrder = `${readingTime} DESC,r.id DESC`;
+function isoDateSeconds(value: string): number | null {
+  const date = new Date(`${value}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(date.valueOf()) &&
+    date.toISOString().slice(0, 10) === value
+    ? Math.floor(date.valueOf() / 1000)
+    : null;
+}
 function safeError(error: unknown): string {
   return error instanceof Error
     ? error.message.slice(0, 180)
@@ -2726,6 +2736,108 @@ export async function handleApp(
       return go(back, safeError(error));
     }
   }
+  const healthResend = /^\/users\/(\d+)\/health-sync\/reset$/.exec(path);
+  if (healthResend && method === "POST") {
+    if (!account) return go("/login");
+    const form = await request.formData();
+    if (!equal(formText(form, "_csrf"), csrf))
+      return new Response("Invalid CSRF token", { status: 403 });
+    const userId = Number(healthResend[1]);
+    const back = canSeeUser(account, userId)
+      ? `/users/${userId}/readings`
+      : "/";
+    try {
+      const user = await one(
+        db,
+        "SELECT id,name,short_name FROM users WHERE id=?",
+        userId,
+      );
+      if (!user || !canSeeUser(account, userId))
+        throw new Error("Unknown user");
+      const readingText = formText(form, "reading_id").trim();
+      let readingId: number | null = null;
+      let range: { from: string; to: string } | null = null;
+      let fromSeconds = 0,
+        toSeconds = 0;
+      if (readingText) {
+        readingId = Number(readingText);
+        if (!Number.isSafeInteger(readingId) || readingId < 1)
+          throw new Error("Unknown reading");
+        const reading = await one(
+          db,
+          "SELECT id FROM readings WHERE id=? AND user_id=?",
+          readingId,
+          userId,
+        );
+        if (!reading) throw new Error("Unknown reading");
+      } else {
+        const from = formText(form, "from").trim();
+        const to = formText(form, "to").trim();
+        const fromValue = isoDateSeconds(from);
+        const toValue = isoDateSeconds(to);
+        if (fromValue === null || toValue === null)
+          throw new Error("Choose a valid start and end date");
+        if (fromValue > toValue)
+          throw new Error("The start date must be on or before the end date");
+        range = { from, to };
+        fromSeconds = fromValue;
+        toSeconds = toValue + 86400;
+      }
+      // All metrics of a reading are offered again together, so count readings.
+      const count =
+        (
+          await one<{ count: number }>(
+            db,
+            readingId !== null
+              ? `SELECT COUNT(DISTINCT h.reading_id) AS count FROM health_sync_receipts h
+                 JOIN readings r ON r.id=h.reading_id
+                 WHERE h.user_id=? AND r.user_id=? AND r.id=?`
+              : `SELECT COUNT(DISTINCT h.reading_id) AS count FROM health_sync_receipts h
+                 JOIN readings r ON r.id=h.reading_id
+                 WHERE h.user_id=? AND r.user_id=? AND ${readingTime}>=? AND ${readingTime}<?`,
+            ...(readingId !== null
+              ? [userId, userId, readingId]
+              : [userId, userId, fromSeconds, toSeconds]),
+          )
+        )?.count ?? 0;
+      if (!count)
+        throw new Error("No acknowledged readings to send to Apple Health again");
+      if (formText(form, "confirm") !== "1")
+        return page(
+          t("health.confirmTitle"),
+          healthResyncReview({
+            user,
+            csrf,
+            count,
+            readingId,
+            range,
+            language,
+          }),
+          "/readings",
+        );
+      if (readingId !== null)
+        await run(
+          db,
+          "DELETE FROM health_sync_receipts WHERE user_id=? AND reading_id=?",
+          userId,
+          readingId,
+        );
+      else
+        await run(
+          db,
+          `DELETE FROM health_sync_receipts WHERE user_id=? AND reading_id IN (
+             SELECT r.id FROM readings r
+             WHERE r.user_id=? AND ${readingTime}>=? AND ${readingTime}<?)`,
+          userId,
+          userId,
+          fromSeconds,
+          toSeconds,
+        );
+      return go(back, "Apple Health sync reset; run the Shortcut again");
+    } catch (error) {
+      return go(back, safeError(error));
+    }
+  }
   if (method === "POST") {
     const submitted = await request.formData();
     if (!equal(formText(submitted, "_csrf"), csrf))
@@ -2968,6 +3080,7 @@ export async function handleApp(
       id,
       ...(metric === 1 ? [] : [metric]),
     );
+    const healthReceipts = await usesHealthSync(db, id);
     return page(
       t("userReadings.title", { name: String(user.name) }),
       userReadingsPage(
@@ -2981,8 +3094,9 @@ export async function handleApp(
         {
           csrf,
           scales: await historyImportScales(db, id),
-          healthSync: await usesHealthSync(db, id),
+          healthSync: healthReceipts,
         },
+        { csrf, hasReceipts: healthReceipts },
       ),
       "/readings",
     );
