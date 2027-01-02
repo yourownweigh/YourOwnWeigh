@@ -349,7 +349,7 @@ function nameScaleUserDialog(
   unit = "kg",
 ): string {
   const T = (key: MessageKey) => e(t(key));
-  return `<dialog id="name-scale-user-${e(reading.id)}"><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${T("readings.nameScaleUser")}</h2>
+  return `<dialog id="name-scale-user-${e(reading.id)}"><button type="button" class="dialog-close" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${T("readings.nameScaleUser")}</h2>
     <p>${T("readings.nameScaleUserIntro")} <code>${e(ids.join(", "))}</code></p>
     <form action="/readings/${e(reading.id)}/name-scale-user" method="post">${hidden(csrf)}
       ${ids.length > 1 ? `<label>${T("readings.scaleId")}<select name="candidate_id">${ids.map((id) => option(id, String(id), "")).join("")}</select></label>` : `<input type="hidden" name="candidate_id" value="${e(ids[0])}">`}
@@ -446,7 +446,7 @@ function historyImportDialog(
   t: Translate,
 ): string {
   const T = (key: MessageKey) => e(t(key));
-  return `<dialog id="history-import-dialog"><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${T("import.title")}</h2><p>${T("import.intro")}</p>
+  return `<dialog id="history-import-dialog"><button type="button" class="dialog-close" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${T("import.title")}</h2><p>${T("import.intro")}</p>
     <form action="/users/${e(user.id)}/import" method="post" enctype="multipart/form-data">${hidden(csrf)}
     <label>${T("import.files")}<input type="file" name="files" accept=".zip,.csv" multiple required></label>
     <label>${T("import.zone")}${timeZoneSelect("zone")}</label><p class="hint">${T("import.zoneHint")}</p>
@@ -660,7 +660,7 @@ export function accountPage(
         ? `<p class="hint">${T("account.profileHint")}</p><ul>${people.map((u) => `<li>${e(u.name)} <button type="button" class="secondary" data-open-dialog="edit-user-${e(u.id)}">${T("common.edit")}</button></li>`).join("")}</ul>`
         : `<p class="empty">${T("account.noPeople")}</p>`
     }</section></div>
-    ${people.map((u) => `<dialog id="edit-user-${e(u.id)}"><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${e(t("users.edit", { name: String(u.name ?? "") }))}</h2><form action="/users/${e(u.id)}" method="post">${hidden(csrf)}<input type="hidden" name="purpose" value="profile">${userFields(u, [], new Set(), t, unit, undefined, bodyTypeScales(personScales.filter((s) => s.user_id === u.id)))}<div class="dialog-actions"><button>${T("users.save")}</button></div></form></dialog>`).join("")}`;
+    ${people.map((u) => `<dialog id="edit-user-${e(u.id)}"><button type="button" class="dialog-close" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${e(t("users.edit", { name: String(u.name ?? "") }))}</h2><form action="/users/${e(u.id)}" method="post">${hidden(csrf)}<input type="hidden" name="purpose" value="profile">${userFields(u, [], new Set(), t, unit, undefined, bodyTypeScales(personScales.filter((s) => s.user_id === u.id)))}<div class="dialog-actions"><button>${T("users.save")}</button></div></form></dialog>`).join("")}`;
 }
 export function usersPage(
   users: Row[],
@@ -695,7 +695,7 @@ export function usersPage(
   return `<section><div class="page-heading"><div><h1>${T("nav.users")}</h1></div><div class="actions"><button type="button" class="secondary" data-open-dialog="import-users-dialog">${T("users.importWithings")}</button><button type="button" data-open-dialog="add-user-dialog">${T("users.add")}</button></div></div>
     ${
       preview
-        ? `<dialog id="import-preview-dialog" data-auto-open><button class="dialog-close" type="button" data-close-dialog>×</button><h2>${e(t("users.importFrom", { scale: String(preview.scale.label ?? "") }))}</h2><p>${preview.settingsStatus === "configured" || scaleModel(preview.scale.model)?.classicGates ? T("users.settingsReady") : T("users.settingsIncomplete")} ${T("users.retained")}</p>
+        ? `<dialog id="import-preview-dialog" data-auto-open><button class="dialog-close" type="button" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${e(t("users.importFrom", { scale: String(preview.scale.label ?? "") }))}</h2><p>${preview.settingsStatus === "configured" || scaleModel(preview.scale.model)?.classicGates ? T("users.settingsReady") : T("users.settingsIncomplete")} ${T("users.retained")}</p>
       <form action="/users/import-withings/confirm" method="post">${hidden(csrf)}<input type="hidden" name="scale_id" value="${e(preview.scale.id)}"><input type="hidden" name="capture_digest" value="${e(preview.digest)}">
       ${preview.users.length ? preview.users.map((u) => `<label><input type="checkbox" name="user_ids" value="${e(u.id)}" checked> ${e(u.fn || u.sn)} · ${e(u.sn)} · ID ${e(u.id)}</label>`).join("") : `<p>${T("users.allPresent")}</p>`}
       <div class="dialog-actions"><button>${T("users.importSelected")}</button><button type="button" class="secondary" data-close-dialog>${T("common.later")}</button></div></form></dialog>`
@@ -721,15 +721,15 @@ export function usersPage(
       .join("")}</tbody></table></div>`
         : `<p class="empty">${T("dashboard.noUsers")}</p>`
     }</section>
-    <dialog id="import-users-dialog"${importScaleId ? " data-auto-open" : ""}><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${T("users.importWithings")}</h2>
+    <dialog id="import-users-dialog"${importScaleId ? " data-auto-open" : ""}><button type="button" class="dialog-close" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${T("users.importWithings")}</h2>
       <p>${T("users.importIntro")}</p>
       ${fetchMode ? `<form action="/users/fetch-withings" method="post">${hidden(csrf)}<label>${T("dashboard.scale")}<select name="scale_id" required><option value="">${T("users.chooseScale")}</option>${scales.map((s) => option(s.id, s.label, importScaleId ?? (scales.length === 1 ? scales[0].id : ""))).join("")}</select></label><button>${T("users.fetch")}</button></form>` : `<p>${T("users.importUnavailable")}</p>`}</dialog>
-    <dialog id="add-user-dialog"><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${T("users.add")}</h2><form action="/users" method="post">${hidden(csrf)}${userFields(null, scales, new Set(), t, unit)}<button>${T("users.save")}</button></form></dialog>
+    <dialog id="add-user-dialog"><button type="button" class="dialog-close" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${T("users.add")}</h2><form action="/users" method="post">${hidden(csrf)}${userFields(null, scales, new Set(), t, unit)}<button>${T("users.save")}</button></form></dialog>
     ${users
       .map(
         (
           u,
-        ) => `<dialog id="edit-user-${e(u.id)}"><button type="button" class="dialog-close" data-close-dialog>×</button><h2>${e(t("users.edit", { name: String(u.name ?? "") }))}</h2>
+        ) => `<dialog id="edit-user-${e(u.id)}"><button type="button" class="dialog-close" data-close-dialog aria-label="${T("common.close")}">×</button><h2>${e(t("users.edit", { name: String(u.name ?? "") }))}</h2>
       <form action="/users/${e(u.id)}" method="post">${hidden(csrf)}${userFields(u, scales, memberships.get(u.id) ?? new Set(), t, unit, screens.get(u.id))}<div class="dialog-actions"><button>${T("users.save")}</button></div></form>
       <div class="dialog-actions"><form action="/users/${e(u.id)}" method="post">${hidden(csrf)}<input type="hidden" name="purpose" value="retire"><button class="secondary">${T("users.retire")}</button></form>
       <form action="/users/${e(u.id)}/delete" method="post" data-confirm="${T("users.confirmDelete")}">${hidden(csrf)}<button class="danger">${T("users.delete")}</button></form></div></dialog>`,
